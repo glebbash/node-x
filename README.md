@@ -2,7 +2,7 @@
 
 Deno-style `npm:` imports for plain Node scripts. No manual installs, shebang ready, types in VS Code.
 
-![the usual way vs node-x](docs/compare.gif)
+![node-x on top, the usual way below](docs/compare.gif)
 
 ## Why
 
@@ -12,7 +12,7 @@ With node-x the script is the whole thing:
 
 ```ts
 #!/usr/bin/env -S node-x
-import slugify from "npm:@sindresorhus/slugify@2.2.1"
+import slugify from "npm:slugify@1.6.6"
 
 console.log(slugify(process.argv[2]))
 ```
