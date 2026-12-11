@@ -47,6 +47,7 @@ Works on Linux, macOS and WSL. It also sets up VS Code (and Cursor, VSCodium, Wi
 ./script.ts                    # or: node-x ./script.ts
 node-x --watch ./script.ts     # rerun on save, new imports get installed
 node-x cache ./script.ts       # install ahead of time
+node-x versions slugify        # list a package's versions, latest first
 node-x clean                   # delete installed packages
 ```
 
@@ -57,6 +58,8 @@ The [examples](examples) folder has a [hello](examples/hello.ts), a [kitchen sin
 ![types in VS Code](docs/vscode.gif)
 
 Imports resolve to the exact versions you pinned, with hovers, completions and go to definition. Run the script once (or `node-x cache` it) and the types show up a couple of seconds later, no reload.
+
+Type `"npm:slugify@` and VS Code lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second.
 
 In WSL or over SSH, run the installer there after VS Code has connected once.
 

@@ -62,4 +62,10 @@ tsdk="$("$bin" tsdk)"
 (cd "$work" && npm init -y >/dev/null && npm i typescript@5 --no-audit --no-fund --loglevel=error)
 NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" \
   node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
+
+echo "== version suggestions"
+"$bin" versions ms | tee "$work/versions.out" | head -3
+grep -q '^2\.1\.3' "$work/versions.out"
+NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" \
+  node "$here/tests/versions.mjs" "$tsdk"
 echo "all good"
