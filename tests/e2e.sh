@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 export NODE_X_CACHE_DIR="$work/cache" NODE_X_DATA_DIR="$work/data"
 
 echo "== run"
-"$bin" "$here/examples/hello.ts" e2e | tee "$work/hello.out"
+NO_COLOR=1 "$bin" "$here/examples/hello.ts" e2e | tee "$work/hello.out"
 grep -q 'hello, e2e!' "$work/hello.out"
 out="$("$bin" "$here/examples/kitchen-sink.mjs" one two)"
 echo "$out"
