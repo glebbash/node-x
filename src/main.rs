@@ -4,6 +4,7 @@ mod jsonc;
 mod node;
 mod paths;
 mod script;
+mod versions;
 mod vscode;
 
 use node::{NodeInstall, NodeReq};
@@ -25,6 +26,7 @@ usage:
   node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
   node-x node install <range>                       download an official Node build into node-x's cache
   node-x node list                                  show the Node installs node-x can see
+  node-x versions [--all] <package>                 list a package's versions, latest first
   node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
   node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
   node-x clean                                      delete installed deps
@@ -64,6 +66,7 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
         }
         Some("cache") => cmd_cache(&args[1..]),
         Some("node") => cmd_node(&args[1..]),
+        Some("versions") => versions::cmd(&args[1..]),
         Some("setup") => match args.get(1).map(String::as_str) {
             Some("vscode") => vscode::setup(&args[2..]).map(|_| ExitCode::SUCCESS),
             _ => Err("usage: node-x setup vscode [--remove] [--dry-run]".into()),
