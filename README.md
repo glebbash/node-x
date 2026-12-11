@@ -2,7 +2,7 @@
 
 Deno-style `npm:` imports for plain Node scripts. No manual installs, shebang ready, types in VS Code.
 
-![node-x on top, the usual way below](docs/compare.gif)
+![node-x on top, the usual way below, in VS Code](docs/compare.gif)
 
 ## Why
 
