@@ -120,5 +120,20 @@ if (process.env.NODE_X_BIN) {
   check(diag.body.length === 0, 'late.ts: resolved after node-x cache' + diag.body.map((d) => '\n    ' + d.text).join(''))
 }
 
+// A helper that a node-x script imports can't have npm: imports of its own.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-helper-'))
+  const entry = path.join(dir, 'main.ts')
+  const helper = path.join(dir, 'helper.ts')
+  fs.writeFileSync(entry, '#!/usr/bin/env -S node-x\nimport { hi } from "./helper.ts"\nconsole.log(hi)\n')
+  fs.writeFileSync(helper, 'import ms from "npm:ms@2.1.1"\nexport const hi: number = ms("1h")\n')
+  await request('open', { file: entry })
+  await request('open', { file: helper })
+  const diag = await request('semanticDiagnosticsSync', { file: helper })
+  const ours = diag.body.filter((d) => d.code === 9100)
+  check(ours.length === 1 && /only work in the script you run \(main\.ts\)/.test(ours[0].text), 'helper.ts: npm: import flagged by node-x')
+  check(!diag.body.some((d) => d.code === 2307), 'helper.ts: no "Cannot find module" on top of it')
+}
+
 server.kill()
 process.exit(failed ? 1 : 0)
