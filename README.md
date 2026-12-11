@@ -1,6 +1,6 @@
 # node-x
 
-Single-file Node.js scripts with npm imports pinned right in the code. No `package.json`, no `node_modules` next to the script, and full types in VS Code.
+Deno-style `npm:` imports for plain Node scripts. No manual installs, shebang ready, types in VS Code.
 
 ![running a script](docs/run.gif)
 
