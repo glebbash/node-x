@@ -34,6 +34,28 @@ echo "== unpinned import is an error"
 printf "import x from 'npm:chalk'\n" > "$work/bad.mjs"
 ! "$bin" "$work/bad.mjs" 2>/dev/null
 
+echo "== npm: imports only work in the script you run"
+printf "import ms from 'npm:ms@2.1.1'\nexport const day = ms('1d')\n" > "$work/helper.mjs"
+printf "import { day } from './helper.mjs'\nconsole.log(day)\n" > "$work/uses-helper.mjs"
+set +e; err="$("$bin" "$work/uses-helper.mjs" 2>&1)"; code=$?; set -e
+echo "$err"
+[ "$code" = 1 ]
+grep -q 'only work in the script you run (uses-helper.mjs)' <<<"$err"
+
+echo "== watch picks up edits and new imports"
+printf "console.log('watch one')\n" > "$work/w.mjs"
+"$bin" --watch "$work/w.mjs" > "$work/watch.out" 2>&1 &
+wpid=$!
+wait_for() { for _ in $(seq 1 150); do grep -q "$1" "$work/watch.out" && return 0; sleep 0.2; done; cat "$work/watch.out"; return 1; }
+wait_for 'watch one'
+# Write in place, the way editors save.
+printf "import ms from 'npm:ms@2.1.1'\nconsole.log('watch two', ms('2d'))\n" > "$work/w.mjs.new"
+cat "$work/w.mjs.new" > "$work/w.mjs"
+wait_for 'watch two 172800000'
+kill "$wpid" 2>/dev/null || true
+wait "$wpid" 2>/dev/null || true
+cat "$work/watch.out"
+
 echo "== cache + tsserver plugin"
 "$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 tsdk="$("$bin" tsdk)"

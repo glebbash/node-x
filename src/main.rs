@@ -21,6 +21,7 @@ node-x: run single-file Node scripts with pinned npm imports
 
 usage:
   node-x [--node=<range>] [node flags] <script.js|ts> [args...]
+  node-x --watch <script>                           rerun on save (new npm: imports get installed)
   node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
   node-x node install <range>                       download an official Node build into node-x's cache
   node-x node list                                  show the Node installs node-x can see
@@ -119,6 +120,12 @@ fn prepare(script_path: &Path, cli: &script::Shebang, force: bool) -> Result<Pre
     })
 }
 
+fn is_watch(node_flags: &[String]) -> bool {
+    node_flags
+        .iter()
+        .any(|f| f == "--watch" || f.starts_with("--watch-path"))
+}
+
 fn is_ts(p: &Path) -> bool {
     matches!(
         p.extension().and_then(|e| e.to_str()),
@@ -195,9 +202,21 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
         cmd.args(ts_flags(&p.node.version)?);
     }
     cmd.args(&p.node_flags);
-    if let Some(deps) = &p.deps {
-        cmd.arg("--import").arg(file_url(&hook_path()?));
-        cmd.env("NODE_X_DEPS", deps);
+    // The hook also runs for scripts without pins: it's what tells you that a
+    // helper file can't have npm: imports of its own.
+    cmd.arg("--import").arg(file_url(&hook_path()?));
+    match &p.deps {
+        Some(deps) => cmd.env("NODE_X_DEPS", deps),
+        None => cmd.env_remove("NODE_X_DEPS"),
+    };
+    if is_watch(&p.node_flags) {
+        // Node reruns the script on save with this same environment, so the
+        // hook rescans the pins itself and installs new ones with this binary.
+        cmd.env("NODE_X_WATCH", "1");
+        cmd.env("NODE_X_DEPS_ROOT", paths::deps_dir("x").parent().unwrap());
+        if let Ok(me) = env::current_exe() {
+            cmd.env("NODE_X_BIN", me);
+        }
     }
     cmd.arg(&p.script);
     cmd.args(&args[used + 1..]);
@@ -224,6 +243,7 @@ fn exec(mut cmd: Command, bin: &Path) -> Result<ExitCode, String> {
 fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
     let mut force = false;
     let mut types = true;
+    let mut quiet = false;
     let mut scripts = vec![];
     let mut cli = script::Shebang::default();
     let mut i = 0;
@@ -231,6 +251,7 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
         match args[i].as_str() {
             "--force" | "-f" => force = true,
             "--no-types" => types = false,
+            "--quiet" | "-q" => quiet = true,
             "--node" if i + 1 < args.len() => {
                 i += 1;
                 cli.node = Some(args[i].clone());
@@ -242,7 +263,7 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
         i += 1;
     }
     if scripts.is_empty() {
-        return Err("usage: node-x cache [--force] [--no-types] <script>...".into());
+        return Err("usage: node-x cache [--force] [--no-types] [--quiet] <script>...".into());
     }
     for s in scripts {
         let p = prepare(&s, &cli, force)?;
@@ -251,7 +272,9 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
                 if types {
                     install::ensure_types(deps, &p.pins, &p.node, force)?;
                 }
-                eprintln!("node-x: {} is ready ({})", s.display(), deps.display());
+                if !quiet {
+                    eprintln!("node-x: {} is ready ({})", s.display(), deps.display());
+                }
             }
             None => {
                 if types {
