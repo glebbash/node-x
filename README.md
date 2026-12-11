@@ -94,4 +94,4 @@ cargo test
 tests/e2e.sh   # real npm installs and a real tsserver; NODE_X_DOWNLOAD_NODE=1 if you don't have Node 24
 ```
 
-To release, bump `version` in `Cargo.toml` and push a matching `v*` tag. The release workflow builds Linux (static musl, x64/arm64), macOS (x64/arm64) and Windows (x64) and attaches the binaries, `install.sh` and `SHA256SUMS`.
+To release, bump `version` in `Cargo.toml` and push to main. When that version has no tag yet, the release workflow runs the tests, builds Linux (static musl, x64/arm64), macOS (x64/arm64) and Windows (x64) and creates the `vX.Y.Z` tag and release with the binaries, `install.sh` and `SHA256SUMS`.

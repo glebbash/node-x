@@ -1,14 +1,47 @@
 name: release
-# Push a tag like v0.1.0 (matching Cargo.toml's version) to build and publish.
+# Bump `version` in Cargo.toml and push to main. If there's no tag for that
+# version yet, this runs the tests, builds every target, then creates the
+# vX.Y.Z tag and the GitHub release in one go.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          tag="v$v"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists, nothing to release"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "will release $tag"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: [check, test]
     strategy:
       fail-fast: false
       matrix:
@@ -21,11 +54,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: tag matches Cargo.toml
-        shell: bash
-        run: |
-          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $v"; exit 1; }
       - run: rustup target add ${{ matrix.target }}
       - name: build (zig, static musl)
         if: matrix.zig
@@ -47,7 +75,7 @@ jobs:
           path: dist/*
 
   publish:
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,9 +86,10 @@ jobs:
       - name: checksums and release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           cp install.sh dist/
           cd dist
           sha256sum node-x-* install.sh > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes ./*
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes ./*
