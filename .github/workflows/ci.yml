@@ -1,0 +1,34 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy -- -D warnings
+      - run: cargo test
+      - run: cargo build
+      - name: end-to-end
+        if: runner.os != 'Windows'
+        run: tests/e2e.sh
+      - name: smoke run (windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          export NODE_X_CACHE_DIR="$RUNNER_TEMP/nx-cache"
+          target/debug/node-x.exe examples/hello.mjs win | tee out.txt
+          grep -q 'args: win' out.txt
+          target/debug/node-x.exe examples/server.ts

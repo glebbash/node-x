@@ -1,0 +1,124 @@
+// Drives a real tsserver through the node-x wrapper and checks that npm:
+// imports in node-x scripts get types, and that other files are left alone.
+//
+//   NODE_X_TSSERVER=path/to/typescript/lib/tsserver.js \
+//   node tests/tsserver.mjs <tsdk lib dir> <script>...
+//
+// Run `node-x cache <script>` first.
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const [tsdkLib, ...scripts] = process.argv.slice(2)
+if (!tsdkLib || !scripts.length) {
+  console.error('usage: node tests/tsserver.mjs <tsdk lib dir> <script>...')
+  process.exit(2)
+}
+
+const server = spawn(process.execPath, [path.join(tsdkLib, 'tsserver.js'), '--disableAutomaticTypingAcquisition'], {
+  stdio: ['pipe', 'pipe', 'inherit'],
+})
+let buf = ''
+const waiters = new Map()
+server.stdout.setEncoding('utf8')
+server.stdout.on('data', (chunk) => {
+  buf += chunk
+  for (;;) {
+    const m = buf.match(/^Content-Length: (\d+)\r\n\r\n/)
+    if (!m) break
+    const start = m[0].length
+    const len = Number(m[1])
+    if (Buffer.byteLength(buf.slice(start)) < len) break
+    // Content-Length counts bytes; slice by bytes.
+    const bytes = Buffer.from(buf.slice(start))
+    const body = bytes.subarray(0, len).toString()
+    buf = bytes.subarray(len).toString()
+    const msg = JSON.parse(body)
+    if (msg.type === 'response' && waiters.has(msg.request_seq)) {
+      waiters.get(msg.request_seq)(msg)
+      waiters.delete(msg.request_seq)
+    }
+  }
+})
+
+let seq = 0
+function request(command, args) {
+  const s = ++seq
+  server.stdin.write(JSON.stringify({ seq: s, type: 'request', command, arguments: args }) + '\n')
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`timeout on ${command}`)), 60000)
+    waiters.set(s, (m) => {
+      clearTimeout(t)
+      resolve(m)
+    })
+  })
+}
+
+let failed = 0
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)
+  if (!ok) failed++
+}
+
+function posOf(text, needle) {
+  const i = text.indexOf(needle)
+  if (i < 0) throw new Error(`no ${needle}`)
+  const before = text.slice(0, i).split('\n')
+  return { line: before.length, offset: before[before.length - 1].length + 1 }
+}
+
+const plain = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nx-ts-')), 'plain.ts')
+fs.writeFileSync(plain, 'import chalk from "npm:chalk@5.4.1"\nconsole.log(chalk)\n')
+
+for (const s of [...scripts, plain]) {
+  const file = path.resolve(s)
+  const text = fs.readFileSync(file, 'utf8')
+  await request('open', { file })
+  const diag = await request('semanticDiagnosticsSync', { file })
+  const msgs = diag.body.map((d) => `${d.code}: ${d.text}`)
+  if (file === plain) {
+    check(msgs.some((m) => m.startsWith('2307')), `${path.basename(file)}: not a node-x script, npm: import left unresolved`)
+    continue
+  }
+  check(msgs.length === 0, `${path.basename(file)}: no type errors${msgs.length ? '\n    ' + msgs.join('\n    ') : ''}`)
+  const imports = [...text.matchAll(/from ["'](npm:[^"']+)["']/g)].map((m) => m[1])
+  for (const spec of imports) {
+    const def = await request('definition', { file, ...posOf(text, spec) })
+    const target = def.body && def.body[0] && def.body[0].file
+    check(!!target && target.includes(`${path.sep}deps${path.sep}`), `${path.basename(file)}: ${spec} -> ${target}`)
+  }
+}
+
+// Types really come from the pinned packages: a wrong use is an error.
+const typed = scripts.map((s) => path.resolve(s)).find((f) => fs.readFileSync(f, 'utf8').includes('npm:zod@'))
+if (typed) {
+  const bad = path.join(path.dirname(plain), 'bad.ts')
+  fs.writeFileSync(bad, fs.readFileSync(typed, 'utf8') + '\nconst wrong: number = Query.parse({}).name\n')
+  await request('open', { file: bad })
+  const diag = await request('semanticDiagnosticsSync', { file: bad })
+  check(diag.body.some((d) => d.code === 2322), 'zod types are real: string into number is an error')
+}
+
+// Deps that show up after the file is open get picked up without a reload.
+if (process.env.NODE_X_BIN) {
+  const late = path.join(path.dirname(plain), 'late.ts')
+  const src = '#!/usr/bin/env -S node-x\nimport ms from "npm:ms@2.1.1"\nconst n: number = ms("1h")\nconsole.log(n)\n'
+  fs.writeFileSync(late, src)
+  // Start from nothing for this pin set.
+  const { createRequire } = await import('node:module')
+  const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
+  const cacheRoot = plugin.cacheRoot(JSON.parse(fs.readFileSync(path.resolve(tsdkLib, '..', 'config.json'), 'utf8')))
+  fs.rmSync(path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(src))), { recursive: true, force: true })
+  await request('open', { file: late })
+  let diag = await request('semanticDiagnosticsSync', { file: late })
+  check(diag.body.some((d) => d.code === 2307), 'late.ts: unresolved before node-x cache')
+  const { execFileSync } = await import('node:child_process')
+  execFileSync(process.env.NODE_X_BIN, ['cache', late], { stdio: 'ignore' })
+  await new Promise((r) => setTimeout(r, 4500))
+  diag = await request('semanticDiagnosticsSync', { file: late })
+  check(diag.body.length === 0, 'late.ts: resolved after node-x cache' + diag.body.map((d) => '\n    ' + d.text).join(''))
+}
+
+server.kill()
+process.exit(failed ? 1 : 0)

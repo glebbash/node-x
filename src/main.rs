@@ -1,0 +1,314 @@
+mod download;
+mod install;
+mod jsonc;
+mod node;
+mod paths;
+mod script;
+mod vscode;
+
+use node::{NodeInstall, NodeReq};
+use sha2::{Digest, Sha256};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const HOOK: &str = include_str!("../js/hook.mjs");
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const HELP: &str = "\
+node-x: run single-file Node scripts with pinned npm imports
+
+usage:
+  node-x [--node=<range>] [node flags] <script.js|ts> [args...]
+  node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
+  node-x node install <range>                       download an official Node build into node-x's cache
+  node-x node list                                  show the Node installs node-x can see
+  node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
+  node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
+  node-x clean                                      delete installed deps
+  node-x --version
+
+in a script:
+  #!/usr/bin/env -S node-x --node=24
+  import chalk from \"npm:chalk@5.4.1\"
+
+env:
+  NODE_X_CACHE_DIR       where deps and downloaded Node builds go
+  NODE_X_DOWNLOAD_NODE=1 download a matching Node when none is installed
+  NODE_X_NODE_MIRROR     Node download mirror (default https://nodejs.org/dist)
+";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    match real_main(args) {
+        Ok(code) => code,
+        Err(msg) => {
+            eprintln!("node-x: {msg}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
+    let first = args.first().map(String::as_str);
+    match first {
+        None | Some("help" | "--help" | "-h") => {
+            print!("{HELP}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("--version" | "-V" | "version") => {
+            println!("node-x {VERSION}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("cache") => cmd_cache(&args[1..]),
+        Some("node") => cmd_node(&args[1..]),
+        Some("setup") => match args.get(1).map(String::as_str) {
+            Some("vscode") => vscode::setup(&args[2..]).map(|_| ExitCode::SUCCESS),
+            _ => Err("usage: node-x setup vscode [--remove] [--dry-run]".into()),
+        },
+        Some("tsdk") => {
+            println!("{}", vscode::write_tsdk(false)?.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("clean") => {
+            let d = paths::cache_root().join("deps");
+            if d.exists() {
+                fs::remove_dir_all(&d).map_err(|e| format!("removing {}: {e}", d.display()))?;
+            }
+            eprintln!("node-x: removed {}", d.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("run") => cmd_run(&args[1..]),
+        _ => cmd_run(&args),
+    }
+}
+
+struct Prepared {
+    script: PathBuf,
+    node: NodeInstall,
+    node_flags: Vec<String>,
+    deps: Option<PathBuf>,
+    pins: Vec<script::Pin>,
+}
+
+fn prepare(script_path: &Path, cli: &script::Shebang, force: bool) -> Result<Prepared, String> {
+    let source = fs::read_to_string(script_path)
+        .map_err(|e| format!("can't read {}: {e}", script_path.display()))?;
+    let sb = script::parse_shebang(&source);
+    let pins = script::scan_pins(&source).map_err(|e| format!("{}: {e}", script_path.display()))?;
+    let req = match cli.node.as_ref().or(sb.node.as_ref()) {
+        Some(r) => Some(NodeReq::parse(r)?),
+        None => None,
+    };
+    let node = node::find(req.as_ref())?;
+    let deps = if pins.is_empty() {
+        None
+    } else {
+        let hash = script::pins_hash(&pins);
+        Some(install::ensure(&pins, &hash, &node, force)?)
+    };
+    let mut node_flags = sb.node_flags;
+    node_flags.extend(cli.node_flags.iter().cloned());
+    Ok(Prepared {
+        script: script_path.to_path_buf(),
+        node,
+        node_flags,
+        deps,
+        pins,
+    })
+}
+
+fn is_ts(p: &Path) -> bool {
+    matches!(
+        p.extension().and_then(|e| e.to_str()),
+        Some("ts" | "mts" | "cts")
+    )
+}
+
+/// Flags this node needs to run TypeScript, or an error if it can't.
+fn ts_flags(v: &semver::Version) -> Result<Vec<String>, String> {
+    let (maj, min) = (v.major, v.minor);
+    if maj < 22 || (maj == 22 && min < 6) {
+        return Err(format!(
+            "Node {v} can't run TypeScript directly, it needs 22.6 or newer (try --node=24)"
+        ));
+    }
+    let unflagged = (maj == 22 && min >= 18) || (maj == 23 && min >= 6) || maj >= 24;
+    if unflagged {
+        Ok(vec![])
+    } else {
+        // Older 22.x/23.x need the flag and print a warning on every run.
+        Ok(vec![
+            "--experimental-strip-types".into(),
+            "--disable-warning=ExperimentalWarning".into(),
+        ])
+    }
+}
+
+fn file_url(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    let mut out = String::from(if s.starts_with('/') {
+        "file://"
+    } else {
+        "file:///"
+    });
+    for c in s.chars() {
+        match c {
+            ' ' => out.push_str("%20"),
+            '%' => out.push_str("%25"),
+            '#' => out.push_str("%23"),
+            '?' => out.push_str("%3F"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn hook_path() -> Result<PathBuf, String> {
+    let digest: String = Sha256::digest(HOOK.as_bytes())
+        .iter()
+        .take(6)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let dir = paths::cache_root().join("runtime");
+    let p = dir.join(format!("hook-{digest}.mjs"));
+    if !p.is_file() {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let tmp = dir.join(format!(".hook-{}.tmp", std::process::id()));
+        fs::write(&tmp, HOOK).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+    }
+    Ok(p)
+}
+
+fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
+    let (cli, used) = script::parse_flags(args);
+    let Some(script_arg) = args.get(used) else {
+        return Err("no script given (try node-x --help)".into());
+    };
+    let script_path = PathBuf::from(script_arg);
+    let p = prepare(&script_path, &cli, false)?;
+
+    let mut cmd = Command::new(&p.node.bin);
+    if is_ts(&p.script) {
+        cmd.args(ts_flags(&p.node.version)?);
+    }
+    cmd.args(&p.node_flags);
+    if let Some(deps) = &p.deps {
+        cmd.arg("--import").arg(file_url(&hook_path()?));
+        cmd.env("NODE_X_DEPS", deps);
+    }
+    cmd.arg(&p.script);
+    cmd.args(&args[used + 1..]);
+    exec(cmd, &p.node.bin)
+}
+
+#[cfg(unix)]
+fn exec(mut cmd: Command, bin: &Path) -> Result<ExitCode, String> {
+    use std::os::unix::process::CommandExt;
+    let err = cmd.exec();
+    Err(format!("couldn't start {}: {err}", bin.display()))
+}
+
+#[cfg(not(unix))]
+fn exec(mut cmd: Command, bin: &Path) -> Result<ExitCode, String> {
+    let status = cmd
+        .status()
+        .map_err(|e| format!("couldn't start {}: {e}", bin.display()))?;
+    Ok(ExitCode::from(
+        status.code().unwrap_or(1).clamp(0, 255) as u8
+    ))
+}
+
+fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
+    let mut force = false;
+    let mut types = true;
+    let mut scripts = vec![];
+    let mut cli = script::Shebang::default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--force" | "-f" => force = true,
+            "--no-types" => types = false,
+            "--node" if i + 1 < args.len() => {
+                i += 1;
+                cli.node = Some(args[i].clone());
+            }
+            a if a.starts_with("--node=") => cli.node = Some(a[7..].to_string()),
+            a if a.starts_with('-') => return Err(format!("unknown flag {a} for cache")),
+            a => scripts.push(PathBuf::from(a)),
+        }
+        i += 1;
+    }
+    if scripts.is_empty() {
+        return Err("usage: node-x cache [--force] [--no-types] <script>...".into());
+    }
+    for s in scripts {
+        let p = prepare(&s, &cli, force)?;
+        match &p.deps {
+            Some(deps) => {
+                if types {
+                    install::ensure_types(deps, &p.pins, &p.node, force)?;
+                }
+                eprintln!("node-x: {} is ready ({})", s.display(), deps.display());
+            }
+            None => {
+                if types {
+                    let hash = script::pins_hash(&[]);
+                    let deps = install::ensure(&[], &hash, &p.node, force)?;
+                    install::ensure_types(&deps, &[], &p.node, force)?;
+                }
+                eprintln!("node-x: {} has no npm: imports", s.display());
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_node(args: &[String]) -> Result<ExitCode, String> {
+    match args.first().map(String::as_str) {
+        Some("install") => {
+            let raw = args.get(1).ok_or("usage: node-x node install <range>")?;
+            let n = download::install(&NodeReq::parse(raw)?)?;
+            println!("{}", n.bin.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("list") => {
+            if let Some(n) = node::path_node() {
+                println!("{:<10} {:<8} {}", n.version, n.source, n.bin.display());
+            }
+            let mut all = node::scan_installs();
+            all.sort_by(|a, b| b.version.cmp(&a.version));
+            for n in all {
+                println!("{:<10} {:<8} {}", n.version, n.source, n.bin.display());
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => Err("usage: node-x node install <range> | node-x node list".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ts_flag_choice() {
+        let v = |s| semver::Version::parse(s).unwrap();
+        assert!(ts_flags(&v("20.10.0")).is_err());
+        assert!(ts_flags(&v("22.5.0")).is_err());
+        assert_eq!(
+            ts_flags(&v("22.6.0")).unwrap()[0],
+            "--experimental-strip-types"
+        );
+        assert!(ts_flags(&v("22.18.0")).unwrap().is_empty());
+        assert!(ts_flags(&v("24.0.0")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn urls() {
+        assert_eq!(file_url(Path::new("/a b/c.mjs")), "file:///a%20b/c.mjs");
+        assert_eq!(file_url(Path::new("C:\\x\\h.mjs")), "file:///C:/x/h.mjs");
+    }
+}

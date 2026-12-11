@@ -1,0 +1,24 @@
+[package]
+name = "node-x"
+version = "0.1.0"
+edition = "2021"
+description = "Run single-file Node.js scripts with pinned npm imports"
+repository = "https://github.com/glebbash/node-x"
+
+[dependencies]
+semver = "1"
+sha2 = "0.10"
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls", "native-certs"] }
+flate2 = "1"
+tar = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
