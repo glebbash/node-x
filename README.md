@@ -26,15 +26,6 @@ curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.s
 
 That puts `node-x` in `~/.local/bin` (checked against the release's SHA256SUMS) and runs `node-x setup vscode` (see below). Knobs: `NODE_X_VERSION=v0.1.0`, `NODE_X_BIN_DIR=...`, `NODE_X_NO_VSCODE=1`.
 
-While the repo is private, the release URLs need a token. With `gh` logged in:
-
-```sh
-curl -fsSL -H "Authorization: Bearer $(gh auth token)" \
-  https://raw.githubusercontent.com/glebbash/node-x/main/install.sh | bash
-```
-
-The script picks up the token from `gh` (or `GITHUB_TOKEN`/`GH_TOKEN`) for the binary too.
-
 Or from source: `cargo install --git https://github.com/glebbash/node-x`.
 
 ## Scripts
