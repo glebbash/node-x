@@ -68,7 +68,7 @@ Any other shebang flag starting with `-` goes to node as is, like `--max-old-spa
 
 ## How the editor part works
 
-`node-x setup vscode` writes a small tsserver wrapper into node-x's data folder and points the user-level `typescript.tsdk` setting at it, in VS Code, Insiders, Cursor, VSCodium and Windsurf, whichever you have. It backs up `settings.json` first and keeps your comments. `--dry-run` shows what it would touch, `--remove` undoes it.
+`node-x setup vscode` writes a small tsserver wrapper into node-x's data folder and points the user-level `typescript.tsdk` setting at it, in VS Code, Insiders, Cursor, VSCodium and Windsurf, whichever you have. In WSL or on an SSH box it sets it in the editor's remote server settings (`~/.vscode-server/data/Machine/settings.json` and friends), so run the installer inside WSL after VS Code has connected to it once. It backs up `settings.json` first and keeps your comments. `--dry-run` shows what it would touch, `--remove` undoes it.
 
 The wrapper starts the editor's own bundled TypeScript with a plugin that only touches files whose first line is a node-x shebang. Everything else behaves exactly as before.
 

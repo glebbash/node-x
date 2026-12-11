@@ -47,7 +47,8 @@ function findRealTsserver() {
   // The editor that started us: walk up from its executable.
   let dir = path.dirname(process.execPath)
   for (let depth = 0; depth < 6; depth++) {
-    for (const base of ['resources/app', 'Resources/app', 'app']) {
+    // '' is the remote server layout (WSL / SSH): <server>/node next to <server>/extensions
+    for (const base of ['resources/app', 'Resources/app', 'app', '']) {
       const p = path.join(dir, base, REL)
       if (ok(p)) return p
     }

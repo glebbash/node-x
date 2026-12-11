@@ -13,8 +13,9 @@ const PLUGIN_PKG: &str = include_str!("../tsdk/node_modules/node-x-ts-plugin/pac
 const FALLBACK_TS_VERSION: &str = "5.9.3";
 const KEY: &str = "typescript.tsdk";
 
-/// (name shown to the user, folder name in the config dir, app names used for installs)
-const EDITORS: &[(&str, &str, &[&str])] = &[
+/// (name shown to the user, folder name in the config dir, app names used for installs,
+/// folder in $HOME that the editor's remote server uses for WSL / SSH)
+const EDITORS: &[(&str, &str, &[&str], &str)] = &[
     (
         "VS Code",
         "Code",
@@ -24,6 +25,7 @@ const EDITORS: &[(&str, &str, &[&str])] = &[
             "Microsoft VS Code",
             "visual-studio-code",
         ],
+        ".vscode-server",
     ),
     (
         "VS Code Insiders",
@@ -33,12 +35,22 @@ const EDITORS: &[(&str, &str, &[&str])] = &[
             "code-insiders",
             "Microsoft VS Code Insiders",
         ],
+        ".vscode-server-insiders",
     ),
-    ("Cursor", "Cursor", &["Cursor", "cursor"]),
-    ("VSCodium", "VSCodium", &["VSCodium", "codium", "vscodium"]),
-    ("Windsurf", "Windsurf", &["Windsurf", "windsurf"]),
+    ("Cursor", "Cursor", &["Cursor", "cursor"], ".cursor-server"),
+    (
+        "VSCodium",
+        "VSCodium",
+        &["VSCodium", "codium", "vscodium"],
+        ".vscodium-server",
+    ),
+    (
+        "Windsurf",
+        "Windsurf",
+        &["Windsurf", "windsurf"],
+        ".windsurf-server",
+    ),
 ];
-
 fn user_dir(folder: &str) -> PathBuf {
     let home = paths::home();
     if cfg!(windows) {
@@ -62,12 +74,50 @@ fn user_dir(folder: &str) -> PathBuf {
     }
 }
 
+/// Settings folders to update: each editor's user settings, plus the machine
+/// settings of its remote server (what VS Code uses inside WSL or over SSH,
+/// where the user settings live on the other machine).
+fn settings_dirs() -> Vec<(String, PathBuf)> {
+    let home = paths::home();
+    let mut out = vec![];
+    for (label, folder, _, server) in EDITORS {
+        let dir = user_dir(folder);
+        if dir.is_dir() {
+            out.push((label.to_string(), dir));
+        }
+        if !cfg!(windows) && home.join(server).is_dir() {
+            out.push((
+                format!("{label} (remote/WSL)"),
+                home.join(server).join("data").join("Machine"),
+            ));
+        }
+    }
+    out
+}
+
 /// Places where an editor's bundled TypeScript usually lives.
 fn bundled_tsservers() -> Vec<PathBuf> {
     let rel = Path::new("extensions/node_modules/typescript/lib/tsserver.js");
     let home = paths::home();
     let mut app_dirs: Vec<PathBuf> = vec![];
-    for (_, _, names) in EDITORS {
+    for (_, _, names, server) in EDITORS {
+        // remote servers: ~/.vscode-server/bin/<commit>/ and
+        // ~/.vscode-server/cli/servers/<name>/server/
+        let srv = home.join(server);
+        for e in fs::read_dir(srv.join("bin"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            app_dirs.push(e.path());
+        }
+        for e in fs::read_dir(srv.join("cli").join("servers"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            app_dirs.push(e.path().join("server"));
+        }
         for n in *names {
             if cfg!(target_os = "macos") {
                 for base in [PathBuf::from("/Applications"), home.join("Applications")] {
@@ -198,11 +248,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
         .unwrap_or(0);
     let mut touched = 0;
     let mut changed = 0;
-    for (label, folder, _) in EDITORS {
-        let dir = user_dir(folder);
-        if !dir.is_dir() {
-            continue;
-        }
+    for (label, dir) in settings_dirs() {
         touched += 1;
         let file = dir.join("settings.json");
         let text = fs::read_to_string(&file).unwrap_or_default();
@@ -243,6 +289,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
             fs::copy(&file, &backup).map_err(|e| format!("backing up {}: {e}", file.display()))?;
             eprintln!("{label}: backed up settings to {}", backup.display());
         }
+        fs::create_dir_all(&dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
         write_atomic(&file, &new_text)?;
         if remove {
             eprintln!("{label}: removed {KEY} from {}", file.display());
@@ -252,7 +299,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
     }
     if touched == 0 {
         eprintln!(
-            "node-x: didn't find VS Code, Cursor, VSCodium or Windsurf settings. To use it by hand, set\n  \"{KEY}\": {value}"
+            "node-x: didn't find VS Code, Cursor, VSCodium or Windsurf settings. In WSL or over SSH, open this machine in the editor once, then run `node-x setup vscode` again. To use it by hand, set\n  \"{KEY}\": {value}"
         );
     } else if !remove && !dry && changed > 0 {
         eprintln!(
