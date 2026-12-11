@@ -1,26 +1,16 @@
 #!/usr/bin/env -S node-x --node=24
-import express from "npm:express@5.1.0"
-import type { Request, Response } from "npm:express@5.1.0"
-import { z } from "npm:zod@3.25.76"
-
-interface Greeting {
-  hello: string
-  count: number
-}
+import { Hono } from "npm:hono@5.0.1"
+import { serve } from "npm:@hono/node-server@2.1.11"
+import { z } from "npm:zod@4.6.7"
 
 const Query = z.object({ name: z.string().default("world") })
 
-const app = express()
-app.get("/", (req: Request, res: Response) => {
-  const { name } = Query.parse(req.query)
-  const body: Greeting = { hello: name, count: name.length }
-  res.json(body)
+const app = new Hono()
+app.get("/", (c) => {
+  const { name } = Query.parse(c.req.query())
+  return c.json({ hello: name, node: process.version })
 })
 
-const server = app.listen(0, async () => {
-  const addr = server.address()
-  const port = typeof addr === "object" && addr ? addr.port : 0
-  const r = await fetch(`http://127.0.0.1:${port}/?name=${process.argv[2] ?? "ts"}`)
-  console.log("node", process.version, "->", await r.json())
-  server.close()
+serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 3000) }, (info) => {
+  console.log(`listening on http://localhost:${info.port}`)
 })

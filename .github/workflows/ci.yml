@@ -29,6 +29,8 @@ jobs:
         shell: bash
         run: |
           export NODE_X_CACHE_DIR="$RUNNER_TEMP/nx-cache"
-          target/debug/node-x.exe examples/hello.mjs win | tee out.txt
+          target/debug/node-x.exe examples/hello.ts win | tee out.txt
+          grep -q 'hello, win!' out.txt
+          target/debug/node-x.exe examples/kitchen-sink.mjs win | tee out.txt
           grep -q 'args: win' out.txt
-          target/debug/node-x.exe examples/server.ts
+          target/debug/node-x.exe cache examples/server.ts

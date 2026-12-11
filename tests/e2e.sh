@@ -9,12 +9,21 @@ trap 'rm -rf "$work"' EXIT
 export NODE_X_CACHE_DIR="$work/cache" NODE_X_DATA_DIR="$work/data"
 
 echo "== run"
-out="$("$bin" "$here/examples/hello.mjs" one two)"
+"$bin" "$here/examples/hello.ts" e2e | tee "$work/hello.out"
+grep -q 'hello, e2e!' "$work/hello.out"
+out="$("$bin" "$here/examples/kitchen-sink.mjs" one two)"
 echo "$out"
 grep -q 'ms: 172800000' <<<"$out"
 grep -q 'args: one two' <<<"$out"
-"$bin" "$here/examples/server.ts" e2e | tee "$work/server.out"
-grep -q "hello: 'e2e'" "$work/server.out"
+
+echo "== server"
+"$bin" cache --no-types "$here/examples/server.ts"
+PORT=38765 "$bin" "$here/examples/server.ts" &
+pid=$!
+for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:38765/?name=e2e" > "$work/server.out" 2>/dev/null && break; sleep 0.2; done
+kill "$pid" 2>/dev/null || true
+cat "$work/server.out"; echo
+grep -q '"hello":"e2e"' "$work/server.out"
 
 echo "== exit code passes through"
 printf 'process.exit(7)\n' > "$work/exit.mjs"
@@ -26,9 +35,9 @@ printf "import x from 'npm:chalk'\n" > "$work/bad.mjs"
 ! "$bin" "$work/bad.mjs" 2>/dev/null
 
 echo "== cache + tsserver plugin"
-"$bin" cache "$here/examples/server.ts" "$here/examples/hello.mjs"
+"$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 tsdk="$("$bin" tsdk)"
 (cd "$work" && npm init -y >/dev/null && npm i typescript@5 --no-audit --no-fund --loglevel=error)
 NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" \
-  node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.mjs"
+  node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 echo "all good"
