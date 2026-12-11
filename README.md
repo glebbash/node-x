@@ -2,7 +2,7 @@
 
 Deno-style `npm:` imports for plain Node scripts. No manual installs, shebang ready, types in VS Code.
 
-![node-x on top, the usual way below, in VS Code](docs/compare.gif)
+<img src="docs/compare-node-x.gif" width="420" alt="node-x: paste the script, run it twice"> <img src="docs/compare-usual.gif" width="420" alt="the usual way: npm init, installs, tsconfig, then run">
 
 ## Why
 
@@ -14,7 +14,8 @@ With node-x the script is the whole thing:
 #!/usr/bin/env -S node-x
 import slugify from "npm:slugify@1.6.6"
 
-console.log(slugify(process.argv[2]))
+const text = process.argv[2] ?? "world"
+console.log(slugify(text))
 ```
 
 `chmod +x` it and run it. The first run installs the package into a shared cache, and every run after that starts right away. No `node_modules` next to your script, and VS Code still gives you full types.
