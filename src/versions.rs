@@ -152,7 +152,9 @@ fn fetch_npm(name: &str) -> Fetched {
     let out = Command::new(&node.bin)
         .arg(cli)
         .args(["view", name, "versions", "dist-tags", "--json"])
-        .args(["--loglevel=error"])
+        // A lookup, not an install: npm's default retries take about 70s to
+        // give up when offline, and the editor waits on this.
+        .args(["--loglevel=error", "--fetch-retries=0"])
         .env("npm_config_update_notifier", "false")
         .stdin(Stdio::null())
         .output();
