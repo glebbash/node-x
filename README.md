@@ -11,11 +11,10 @@ You want a quick script that uses one package. With plain Node that means a fold
 With node-x the script is the whole thing:
 
 ```ts
-#!/usr/bin/env -S node-x
-import slugify from "npm:slugify@1.6.6"
+#!/usr/bin/env -S node-x --node=24
+import chalk from 'npm:chalk@6.0.1';
 
-const text = process.argv[2] ?? "world"
-console.log(slugify(text))
+console.log('Hello', chalk.green(process.argv[2] ?? 'World'));
 ```
 
 `chmod +x` it and run it. The first run installs the package into a shared cache, and every run after that starts right away. No `node_modules` next to your script, and VS Code still gives you full types.
@@ -47,7 +46,7 @@ Works on Linux, macOS and WSL. It also sets up VS Code (and Cursor, VSCodium, Wi
 ./script.ts                    # or: node-x ./script.ts
 node-x --watch ./script.ts     # rerun on save, new imports get installed
 node-x cache ./script.ts       # install ahead of time
-node-x versions slugify        # list a package's versions, latest first
+node-x versions chalk          # list a package's versions, latest first
 node-x clean                   # delete installed packages
 ```
 
@@ -61,7 +60,7 @@ Imports resolve to the exact versions you pinned, with hovers, completions and g
 
 You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached. Packages' install scripts are skipped while caching and run once, on that first run.
 
-Type `"npm:slugify@` and VS Code lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second. Pick one and it gets cached the same way.
+Type `"npm:chalk@` and VS Code lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second. Pick one and it gets cached the same way.
 
 In WSL or over SSH, run the installer there after VS Code has connected once.
 
