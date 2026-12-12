@@ -2,7 +2,7 @@
 
 Deno-style `npm:` imports for plain Node scripts. No manual installs, shebang ready, types in VS Code.
 
-<img src="docs/compare-node-x.gif" width="400" alt="node-x: paste the script, pick a version, run it twice"> <img src="docs/compare-usual.gif" width="400" alt="the usual way: npm init, installs, tsconfig, then run">
+<img src="docs/compare-node-x.gif" width="380" alt="node-x: paste the script, pick a version, run it twice"> <img src="docs/compare-usual.gif" width="380" alt="the usual way: npm init, installs, tsconfig, then run">
 
 ## Why
 
