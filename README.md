@@ -1,12 +1,10 @@
 # node-x
 
-**Node scripts that are just one file.** npm packages, TypeScript and editor types, with no `package.json`, no `node_modules` and no `tsconfig.json`.
+**npm packages and proper TypeScript in a single Node script.** No `package.json`, no `node_modules`, no `tsconfig.json`, no install step, and full types in your editor.
 
 ![The same hello script written and run twice, side by side. node-x: open the file, pick a chalk version from the editor's list, run it, and the folder holds only hello.ts. The usual way: npm init, install TypeScript, tsx and Node's types, tsc --init, set the module type, npm i chalk, then run, and the folder ends up with five entries.](docs/race.gif)
 
-<sub>A real recording. Both sides had been used before, so their caches were warm, and both type at the same speed.</sub>
-
-## The file is the project
+## No project, just a script
 
 ```ts
 #!/usr/bin/env -S node-x --node=24
