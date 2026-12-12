@@ -14,6 +14,10 @@ const READY: &str = ".node-x-ok";
 /// Left in a deps dir that was installed with install scripts off. Lists the
 /// packages whose scripts still have to run; the next run runs them.
 const PENDING: &str = ".node-x-scripts";
+/// Left in a deps dir whose install scripts ran, holding the Node major they
+/// ran under. Native addons built there only load on that major, so a run on
+/// another major gets its own `<hash>-node<major>` dir.
+const ABI: &str = ".node-x-abi";
 
 fn package_json(name: &str, deps: &[(String, String)]) -> String {
     let mut map = serde_json::Map::new();
@@ -115,8 +119,22 @@ fn run_pending(dir: &Path, node: &NodeInstall) -> Result<(), String> {
     );
     // npm's "rebuilt dependencies successfully" only repeats the line above.
     npm_to(node, dir, &["rebuild"], Stdio::null())?;
+    fs::write(dir.join(ABI), format!("{}\n", node.version.major)).map_err(|e| e.to_string())?;
     let _ = fs::remove_file(&marker);
     Ok(())
+}
+
+/// Where a run on `major` should use the pins installed in `base`: `base`
+/// itself, unless its install scripts already ran under another Node major.
+fn dir_for_major(base: &Path, major: u64) -> PathBuf {
+    let built_for = fs::read_to_string(base.join(ABI)).ok();
+    match built_for {
+        Some(m) if m.trim() != major.to_string() && !base.join(PENDING).exists() => {
+            let name = base.file_name().unwrap().to_string_lossy();
+            base.with_file_name(format!("{name}-node{major}"))
+        }
+        _ => base.to_path_buf(),
+    }
 }
 
 /// Makes sure `<cache>/deps/<hash>` has the pins installed. Returns that dir.
@@ -129,7 +147,13 @@ pub fn ensure(
     force: bool,
     scripts: bool,
 ) -> Result<PathBuf, String> {
-    let dest = paths::deps_dir(hash);
+    let base = paths::deps_dir(hash);
+    // Only runs load native addons. The editor reads types from `base`.
+    let dest = if scripts {
+        dir_for_major(&base, node.version.major)
+    } else {
+        base
+    };
     if !force && dest.join(READY).is_file() {
         if scripts {
             run_pending(&dest, node)?;
@@ -138,7 +162,8 @@ pub fn ensure(
     }
     let parent = dest.parent().unwrap();
     fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
-    let tmp = parent.join(format!(".tmp-{hash}-{}", std::process::id()));
+    let dest_name = dest.file_name().unwrap().to_string_lossy().to_string();
+    let tmp = parent.join(format!(".tmp-{dest_name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
 
@@ -161,11 +186,14 @@ pub fn ensure(
         let _ = fs::remove_dir_all(&tmp);
         return Err(e);
     }
-    if !scripts {
-        let pending = with_install_scripts(&tmp);
-        if !pending.is_empty() {
-            fs::write(tmp.join(PENDING), pending.join("\n") + "\n").map_err(|e| e.to_string())?;
-        }
+    let with_scripts = with_install_scripts(&tmp);
+    if !with_scripts.is_empty() {
+        let (marker, text) = if scripts {
+            (ABI, format!("{}\n", node.version.major))
+        } else {
+            (PENDING, with_scripts.join("\n") + "\n")
+        };
+        fs::write(tmp.join(marker), text).map_err(|e| e.to_string())?;
     }
     fs::write(tmp.join(READY), list.join("\n") + "\n").map_err(|e| e.to_string())?;
 
@@ -354,6 +382,28 @@ pub fn ensure_node_types(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    #[test]
+    fn native_deps_get_a_dir_per_node_major() {
+        let root = std::env::temp_dir().join(format!("node-x-abi-test-{}", std::process::id()));
+        let base = root.join("0123456789abcdef");
+        fs::create_dir_all(&base).unwrap();
+        // No install scripts ran: any major shares the dir.
+        assert_eq!(super::dir_for_major(&base, 22), base);
+        // Scripts ran under 22: 22 keeps it, 24 gets its own.
+        fs::write(base.join(super::ABI), "22\n").unwrap();
+        assert_eq!(super::dir_for_major(&base, 22), base);
+        assert_eq!(
+            super::dir_for_major(&base, 24),
+            root.join("0123456789abcdef-node24")
+        );
+        // Scripts still pending (rebuilt on the next run): reuse it.
+        fs::write(base.join(super::PENDING), "better-sqlite3\n").unwrap();
+        assert_eq!(super::dir_for_major(&base, 24), base);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn types_names() {
         assert_eq!(super::types_name("express"), "@types/express");
