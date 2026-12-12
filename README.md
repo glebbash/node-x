@@ -39,14 +39,10 @@ Linux, macOS and WSL. It also sets up VS Code, Cursor, VSCodium and Windsurf. Wi
 
 There's no new runtime here. Everything node-x does was already possible with plain Node and plain TypeScript. It does the setup for you, per file, so you never see it.
 
-```mermaid
-flowchart LR
-  F["hello.ts"] -->|./hello.ts| B["node-x binary<br/>picks a Node, npm installs the pins"]
-  B --> C[("shared cache")]
-  B --> N["node + resolver hook<br/>npm:chalk@6.0.1 → cache"]
-  F -->|opened in VS Code| T["your editor's TypeScript<br/>+ one node-x plugin"]
-  T --> C
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.png">
+  <img src="docs/how-it-works-light.png" alt="Running hello.ts starts the node-x binary, which npm installs the pinned packages into a shared cache and starts node with a resolver hook that loads them from there. Opening hello.ts in your editor uses the editor's own TypeScript with one node-x plugin, which reads types and versions from the same cache.">
+</picture>
 
 - **A small binary**, about 2 MB, with nothing else to install. It reads the shebang and the imports, picks a Node, installs the pinned packages with that Node's own npm into the cache, then starts `node` with a resolver hook.
 - **A resolver hook**, loaded with `node --import`. It points `npm:chalk@6.0.1` at the cached copy. The rest is stock Node, including its built-in TypeScript support.
