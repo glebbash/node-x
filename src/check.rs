@@ -123,7 +123,7 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                 "{}: TypeScript {} has no API node-x can check with yet (TypeScript 7 is the native compiler). Use --ts={} for now",
                 f.display(),
                 ts.version,
-                typescript::PLUGIN_MAX_MAJOR
+                typescript::API_MAX_MAJOR
             ));
         }
         let abs = fs::canonicalize(f).unwrap_or_else(|_| f.clone());

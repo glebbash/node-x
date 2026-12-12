@@ -93,8 +93,8 @@ def draw(theme):
     hx, hw = 640, 216
     box(cx, 40, cw, 64, 'node-x', 'a ~2 MB binary', accent=True)
     box(hx, 40, hw, 64, 'node + a resolver hook', 'npm:chalk@6.0.1 → cache')
-    box(cx, 188, hx + hw - cx, 64, 'shared cache', 'packages, Node builds, Node’s types, TypeScript')
-    box(cx, 336, hx + hw - cx, 64, 'your editor', 'TypeScript from the cache + one node-x plugin')
+    box(cx, 188, hx + hw - cx, 64, 'shared cache', 'packages, Node builds, Node’s types')
+    box(cx, 336, hx + hw - cx, 64, 'your editor’s own TypeScript', '+ one node-x plugin')
 
     # The script goes two ways.
     arrow([(fx + fw, 200), (322, 200), (322, 72), (cx - 4, 72)], 'run it', (330, 136), 'lm')
@@ -104,7 +104,7 @@ def draw(theme):
     arrow([(cx + cw / 2, 104), (cx + cw / 2, 184)], 'npm install', (cx + cw / 2 + 10, 144), 'lm')
     arrow([(hx + hw / 2, 104), (hx + hw / 2, 184)], 'loads from', (hx + hw / 2 + 10, 144), 'lm')
     # The editor reads the same cache.
-    arrow([((cx + hx + hw) / 2, 336), ((cx + hx + hw) / 2, 256)], 'TypeScript, types and versions', ((cx + hx + hw) / 2 + 10, 296), 'lm')
+    arrow([((cx + hx + hw) / 2, 336), ((cx + hx + hw) / 2, 256)], 'types and versions', ((cx + hx + hw) / 2 + 10, 296), 'lm')
 
     img.save(OUT / f'how-it-works-{theme}.png', optimize=True)
 

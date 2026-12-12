@@ -33,12 +33,12 @@ usage:
   node-x versions [--all] <package>                 list a package's versions, latest first
   node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
   node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
-  node-x ts [<version>]                             install a TypeScript (default: the one the editor uses) and print it
+  node-x ts [<version>]                             install the TypeScript check would use and print it
   node-x clean                                      delete installed deps and TypeScript
   node-x --version
 
 in a script:
-  #!/usr/bin/env -S node-x --node=24 --ts=6     (--ts is optional: the TypeScript the editor and check use)
+  #!/usr/bin/env -S node-x --node=24 --ts=6     (--ts is optional: the TypeScript `node-x check` uses)
   import chalk from \"npm:chalk@5.4.1\"
 
 env:
@@ -419,8 +419,7 @@ fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
 }
 
 /// `node-x ts [<version>]`: installs the TypeScript a `--ts` value (or none)
-/// picks and prints its version and folder. The tsserver wrapper runs it in
-/// the background to keep the editor's TypeScript current.
+/// picks for `node-x check` and prints its version and folder.
 fn cmd_ts(args: &[String]) -> Result<ExitCode, String> {
     let req = match args {
         [] => None,

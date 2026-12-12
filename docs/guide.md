@@ -33,7 +33,7 @@ The [kitchen sink](../examples/kitchen-sink.mjs) has every style, including `req
 
 ![types in VS Code](vscode.gif)
 
-The installer points your editor's `typescript.tsdk` setting at a small wrapper. The wrapper loads the TypeScript that node-x keeps in its cache and adds one plugin, so everything else stays stock. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
+The installer points your editor's `typescript.tsdk` setting at a small wrapper. The wrapper loads the editor's own TypeScript and adds one plugin, so everything else stays stock. The plugin only touches files with a node-x shebang, so the rest of a project keeps its own settings. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
 
 You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached.
 
@@ -51,7 +51,9 @@ Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
 
 ## Picking a TypeScript version
 
-Without a flag, node-x uses the newest TypeScript that can run its editor plugin, which is 6.x today. TypeScript 7, the native compiler, can't load plugins yet, and node-x moves to it once it can. node-x looks the version up at most once a day and installs it into its cache. Offline, it uses the newest one it already has.
+The editor keeps the TypeScript it already uses, the bundled one or your project's own, so a node-x script inside a project doesn't change anything for the rest of it. The plugin needs TypeScript 5.0 or newer. Flagging `enum` and other syntax Node can't strip needs 5.8 or newer.
+
+`node-x check` uses its own TypeScript from node-x's cache. Without a flag, that's the newest one it can check with, 6.x today. TypeScript 7 is the native compiler and has no API for that yet. node-x looks the version up at most once a day, and offline it uses the newest one it already has.
 
 To lock it, put `--ts` in the shebang next to `--node`:
 
@@ -59,9 +61,7 @@ To lock it, put `--ts` in the shebang next to `--node`:
 #!/usr/bin/env -S node-x --node=24 --ts=6
 ```
 
-`--ts=6` means the newest 6.x, and `--ts=6.0.3` means exactly that version. `node-x check` always uses the script's version. The editor runs one TypeScript for the whole window, the default one, so a script that pins a different version gets a warning there instead.
-
-To keep the editor on its own TypeScript, set `"editorTypescript": true` in the `config.json` next to the wrapper (`node-x tsdk` prints the wrapper's folder).
+`--ts=6` means the newest 6.x, and `--ts=6.0.3` means exactly that version. If the editor runs a different major than the script asks for, it shows a soft note on the shebang line.
 
 ## Checking scripts
 
@@ -72,7 +72,7 @@ node-x check .                 # every file with a node-x shebang under here
 node-x check scripts/*.ts      # just these files
 ```
 
-A folder gets scanned for files with a node-x shebang, skipping `node_modules` and hidden folders. Files without one are skipped. It installs whatever the scripts need first, prints the errors, and exits with 1 if there are any.
+A folder gets scanned for files with a node-x shebang, skipping `node_modules` and hidden folders. Files without one are skipped. It installs whatever the scripts need first, including the TypeScript each one asks for, prints the errors, and exits with 1 if there are any.
 
 ## Limitations
 
@@ -83,6 +83,7 @@ A folder gets scanned for files with a node-x shebang, skipping `node_modules` a
 - **The import has to be a plain string.** `` `npm:${name}` `` won't get installed.
 - **TypeScript needs Node 22.6 or newer** and runs on Node's own type stripping, so no `enum` or `namespace`, and type imports need `import type`.
 - **A repo that picks its own TypeScript version in the editor** ("Use Workspace Version") wins there, so scripts in that repo don't get types.
+- **The editor needs TypeScript 5.0 or newer.** On an older one, node-x scripts get a warning and `npm:` imports stay unresolved.
 
 ## How a run works
 
@@ -91,7 +92,7 @@ A folder gets scanned for files with a node-x shebang, skipping `node_modules` a
 3. It installs the pins with that Node's own npm into a hidden project in the cache, so `~/.npmrc`, registries and auth work the way they always do. Scripts with the same set of pins share it.
 4. It starts `node --import <hook> script.ts`. The hook maps `npm:name@version/sub/path` to that hidden project and leaves everything else to Node.
 
-The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. It holds the packages, Node builds, Node's types and TypeScript. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages and TypeScript.
+The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. It holds the packages, Node builds, Node's types and the TypeScript that `node-x check` uses. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages and TypeScript.
 
 ## Development
 

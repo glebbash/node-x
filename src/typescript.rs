@@ -1,11 +1,9 @@
-//! Which TypeScript node-x uses, in the editor and for `node-x check`.
+//! Which TypeScript `node-x check` uses. The editor keeps its own.
 //!
 //! A script can pin one with `--ts=6` (newest 6.x), `--ts=6.0` or
-//! `--ts=6.0.3`. Without a pin it gets the newest release that can still run
-//! the node-x editor plugin. node-x installs it into
-//! `<cache>/typescript/<version>` with the chosen Node's npm, and remembers
-//! the default in `<cache>/typescript/editor.json` for the tsserver wrapper.
-//! The layout is mirrored in tsdk/lib/tsserver.js, keep both in sync.
+//! `--ts=6.0.3`. Without a pin it gets the newest release node-x can check
+//! with. node-x installs it into `<cache>/typescript/<version>` with the
+//! chosen Node's npm.
 
 use crate::install;
 use crate::node::{parse_version, NodeInstall};
@@ -16,10 +14,14 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The newest TypeScript major that loads tsserver plugins. TypeScript 7 is
-/// the native compiler and has no plugin host (or JS API) yet; bump this when
-/// it gets one.
-pub const PLUGIN_MAX_MAJOR: u64 = 6;
+/// The newest TypeScript major with the JS API that `node-x check` drives.
+/// TypeScript 7 is the native compiler and has no stable API yet; bump this
+/// when it gets one.
+pub const API_MAX_MAJOR: u64 = 6;
+
+/// The oldest TypeScript the editor plugin and `node-x check` work with
+/// (`resolveModuleNameLiterals`, `moduleResolution: bundler`).
+pub const MIN_VERSION: (u64, u64) = (5, 0);
 
 /// How long a looked-up version list counts as fresh.
 const FRESH_MS: u64 = 24 * 60 * 60 * 1000;
@@ -69,7 +71,7 @@ fn wanted(req: Option<&TsReq>, v: &Version) -> bool {
     v.pre.is_empty()
         && match req {
             Some(r) => r.matches(v),
-            None => v.major <= PLUGIN_MAX_MAJOR,
+            None => v.major <= API_MAX_MAJOR,
         }
 }
 
@@ -149,7 +151,7 @@ fn pick(req: Option<&TsReq>) -> Result<Version, String> {
     }
     let what = match req {
         Some(r) => format!("TypeScript {}", r.raw),
-        None => format!("a TypeScript up to {PLUGIN_MAX_MAJOR}.x"),
+        None => format!("a TypeScript up to {API_MAX_MAJOR}.x"),
     };
     Err(match fetched {
         Err(e) => format!("couldn't look up {what} ({e}), and none is installed"),
@@ -160,6 +162,12 @@ fn pick(req: Option<&TsReq>) -> Result<Version, String> {
 /// The TypeScript a script with this `--ts` value (or none) uses, installed.
 pub fn ensure(req: Option<&TsReq>, node: &NodeInstall) -> Result<Ts, String> {
     let version = pick(req)?;
+    if (version.major, version.minor) < MIN_VERSION {
+        return Err(format!(
+            "node-x needs TypeScript {}.{} or newer, not {version}",
+            MIN_VERSION.0, MIN_VERSION.1
+        ));
+    }
     let dir = root().join(version.to_string());
     if !dir.join(READY).is_file() {
         eprintln!("node-x: installing TypeScript {version}");
@@ -172,36 +180,10 @@ pub fn ensure(req: Option<&TsReq>, node: &NodeInstall) -> Result<Ts, String> {
             &[format!("typescript@{spec}")],
         )?;
     }
-    let ts = Ts {
+    Ok(Ts {
         dir: package_dir(&version),
         version,
-    };
-    if req.is_none() {
-        remember_default(&ts);
-    }
-    Ok(ts)
-}
-
-/// Tells the tsserver wrapper which TypeScript to load.
-fn remember_default(ts: &Ts) {
-    let file = root().join("editor.json");
-    let tsserver = ts.dir.join("lib").join("tsserver.js");
-    let json = serde_json::json!({
-        "version": ts.version.to_string(),
-        "tsserver": tsserver,
-        "checked": now_ms(),
-    });
-    let tmp = root().join(format!(".editor.json.{}.tmp", std::process::id()));
-    if fs::write(&tmp, json.to_string() + "\n").is_ok() && fs::rename(&tmp, &file).is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-}
-
-/// The version the editor runs now, from `editor.json`.
-pub fn editor_version() -> Option<String> {
-    let text = fs::read_to_string(root().join("editor.json")).ok()?;
-    let doc: serde_json::Value = serde_json::from_str(&text).ok()?;
-    doc["version"].as_str().map(String::from)
+    })
 }
 
 #[cfg(test)]
@@ -223,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn default_stays_on_plugin_majors() {
+    fn default_stays_on_api_majors() {
         let v = |s| Version::parse(s).unwrap();
         assert!(wanted(None, &v("6.0.3")));
         assert!(wanted(None, &v("5.9.3")));
