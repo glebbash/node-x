@@ -2,7 +2,7 @@
 
 Deno-style `npm:` imports for plain Node scripts. No manual installs, shebang ready, types in VS Code.
 
-<img src="docs/compare-node-x.gif" width="420" alt="node-x: paste the script, run it twice"> <img src="docs/compare-usual.gif" width="420" alt="the usual way: npm init, installs, tsconfig, then run">
+<img src="docs/compare-node-x.gif" width="420" alt="node-x: paste the script, pick a version, run it twice"> <img src="docs/compare-usual.gif" width="420" alt="the usual way: npm init, installs, tsconfig, then run">
 
 ## Why
 
@@ -57,17 +57,17 @@ The [examples](examples) folder has a [hello](examples/hello.ts), a [kitchen sin
 
 ![types in VS Code](docs/vscode.gif)
 
-Imports resolve to the exact versions you pinned, with hovers, completions and go to definition. Run the script once (or `node-x cache` it) and the types show up a couple of seconds later, no reload.
+Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
 
-Type `"npm:slugify@` and VS Code lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second.
+You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached. Packages' install scripts are skipped while caching and run once, on that first run.
+
+Type `"npm:slugify@` and VS Code lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second. Pick one and it gets cached the same way.
 
 In WSL or over SSH, run the installer there after VS Code has connected once.
 
 ## Picking a Node version
 
-![picking a Node version](docs/node-versions.gif)
-
-Put `--node=<version>` in the shebang, like `--node=24`. node-x uses your `node` if it fits, then looks at builds from nvm, fnm, Volta, mise, asdf or n. If nothing fits it tells you what to install, and `node-x node install 24` gets one for you.
+Put `--node=<version>` in the shebang, like `--node=24`. node-x uses your `node` if it fits, then looks at builds from nvm, fnm, Volta, mise, asdf or n. If nothing fits it tells you what to install, and `node-x node install 24` gets one for you. In VS Code that happens on its own as soon as the shebang is there.
 
 Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
 

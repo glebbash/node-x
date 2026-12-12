@@ -100,6 +100,45 @@ if (typed) {
   check(diag.body.some((d) => d.code === 2322), 'zod types are real: string into number is an error')
 }
 
+async function waitForDiags(file, ok, ms = 60000) {
+  const until = Date.now() + ms
+  let diag
+  for (;;) {
+    diag = await request('semanticDiagnosticsSync', { file })
+    if (ok(diag.body) || Date.now() > until) return diag.body
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}
+const describe = (diags) => diags.map((d) => `\n    ${d.code}: ${d.text}`).join('')
+
+// Writing a script: the plugin fetches the shebang's Node types and the pins
+// in the background, then again after a version changes. No run, no reload.
+if (process.env.NODE_X_BIN) {
+  const { createRequire } = await import('node:module')
+  const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
+  const cacheRoot = plugin.cacheRoot(JSON.parse(fs.readFileSync(path.resolve(tsdkLib, '..', 'config.json'), 'utf8')))
+  const major = process.versions.node.split('.')[0]
+  const file = path.join(path.dirname(plain), 'editor.ts')
+  const src = `#!/usr/bin/env -S node-x --node=${major}\nimport ms from "npm:ms@2.1.1"\nconst n: number = ms("1h")\nconsole.log(n, process.argv.length)\n`
+  fs.writeFileSync(file, src)
+  const depsOf = (text) => path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(text)))
+  fs.rmSync(depsOf(src), { recursive: true, force: true })
+  fs.rmSync(path.join(cacheRoot, 'types', 'for-' + plugin.nodeKey(major)), { force: true })
+  await request('open', { file })
+  let diags = (await request('semanticDiagnosticsSync', { file })).body
+  check(diags.some((d) => d.code === 2307), 'editor.ts: npm: import unresolved right after opening')
+  diags = await waitForDiags(file, (b) => b.length === 0)
+  check(diags.length === 0, 'editor.ts: import and process typed once the background fetch is done' + describe(diags))
+
+  const next = src.replace('ms@2.1.1', 'ms@2.1.2')
+  fs.rmSync(depsOf(next), { recursive: true, force: true })
+  const at = posOf(src, '2.1.1')
+  await request('change', { file, line: at.line, offset: at.offset, endLine: at.line, endOffset: at.offset + 5, insertString: '2.1.2' })
+  diags = await waitForDiags(file, (b) => b.length === 0)
+  check(fs.existsSync(path.join(depsOf(next), '.node-x-ok')), 'editor.ts: the new version got cached in the background')
+  check(diags.length === 0, 'editor.ts: still no errors after changing the version' + describe(diags))
+}
+
 // Deps that show up after the file is open get picked up without a reload.
 if (process.env.NODE_X_BIN) {
   const late = path.join(path.dirname(plain), 'late.ts')

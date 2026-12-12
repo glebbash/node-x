@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const READY: &str = ".node-x-ok";
+/// Left in a deps dir that was installed with install scripts off. Lists the
+/// packages whose scripts still have to run; the next run runs them.
+const PENDING: &str = ".node-x-scripts";
 
 fn package_json(name: &str, deps: &[(String, String)]) -> String {
     let mut map = serde_json::Map::new();
@@ -27,7 +30,7 @@ fn package_json(name: &str, deps: &[(String, String)]) -> String {
         + "\n"
 }
 
-fn npm_install(node: &NodeInstall, dir: &Path) -> Result<(), String> {
+fn npm(node: &NodeInstall, dir: &Path, args: &[&str]) -> Result<(), String> {
     let cli = npm_cli(node).ok_or_else(|| {
         format!(
             "couldn't find the npm that comes with {} (Node {})",
@@ -37,7 +40,8 @@ fn npm_install(node: &NodeInstall, dir: &Path) -> Result<(), String> {
     })?;
     let status = Command::new(&node.bin)
         .arg(&cli)
-        .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
+        .args(args)
+        .args(["--no-audit", "--no-fund", "--loglevel=error"])
         .current_dir(dir)
         .env("npm_config_update_notifier", "false")
         .stdin(Stdio::null())
@@ -46,20 +50,70 @@ fn npm_install(node: &NodeInstall, dir: &Path) -> Result<(), String> {
         .status()
         .map_err(|e| format!("running npm: {e}"))?;
     if !status.success() {
-        return Err(format!("npm install failed ({status})"));
+        return Err(format!("npm {} failed ({status})", args[0]));
     }
     Ok(())
 }
 
+fn npm_install(node: &NodeInstall, dir: &Path, scripts: bool) -> Result<(), String> {
+    if scripts {
+        npm(node, dir, &["install"])
+    } else {
+        npm(node, dir, &["install", "--ignore-scripts"])
+    }
+}
+
+/// Packages in `dir` that have install scripts, from npm's lockfile.
+fn with_install_scripts(dir: &Path) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(dir.join("package-lock.json")) else {
+        return vec![];
+    };
+    let Ok(lock) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return vec![];
+    };
+    let mut out: Vec<String> = lock["packages"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, v)| v["hasInstallScript"].as_bool() == Some(true))
+        .map(|(k, _)| k.rsplit("node_modules/").next().unwrap_or(k).to_string())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Runs the install scripts that `node-x cache` skipped, once.
+fn run_pending(dir: &Path, node: &NodeInstall) -> Result<(), String> {
+    let marker = dir.join(PENDING);
+    let Ok(list) = fs::read_to_string(&marker) else {
+        return Ok(());
+    };
+    let names: Vec<&str> = list.lines().filter(|l| !l.is_empty()).collect();
+    eprintln!(
+        "node-x: running install scripts for {} (skipped while caching)",
+        names.join(", ")
+    );
+    npm(node, dir, &["rebuild"])?;
+    let _ = fs::remove_file(&marker);
+    Ok(())
+}
+
 /// Makes sure `<cache>/deps/<hash>` has the pins installed. Returns that dir.
+/// With `scripts` off, packages' install scripts are skipped and left for the
+/// first call with `scripts` on (a run) to do.
 pub fn ensure(
     pins: &[Pin],
     hash: &str,
     node: &NodeInstall,
     force: bool,
+    scripts: bool,
 ) -> Result<PathBuf, String> {
     let dest = paths::deps_dir(hash);
     if !force && dest.join(READY).is_file() {
+        if scripts {
+            run_pending(&dest, node)?;
+        }
         return Ok(dest);
     }
     let parent = dest.parent().unwrap();
@@ -83,9 +137,15 @@ pub fn ensure(
         .collect();
     fs::write(tmp.join("package.json"), package_json("node-x-deps", &deps))
         .map_err(|e| e.to_string())?;
-    if let Err(e) = npm_install(node, &tmp) {
+    if let Err(e) = npm_install(node, &tmp, scripts) {
         let _ = fs::remove_dir_all(&tmp);
         return Err(e);
+    }
+    if !scripts {
+        let pending = with_install_scripts(&tmp);
+        if !pending.is_empty() {
+            fs::write(tmp.join(PENDING), pending.join("\n") + "\n").map_err(|e| e.to_string())?;
+        }
     }
     fs::write(tmp.join(READY), list.join("\n") + "\n").map_err(|e| e.to_string())?;
 
@@ -150,9 +210,9 @@ fn npm_has(node: &NodeInstall, spec: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Editor-only extras for `node-x cache`: @types/node for the chosen Node,
-/// and @types/<pkg> for pins that don't ship their own types. Goes into
-/// `<deps>/types`, which the TypeScript plugin reads.
+/// Editor-only extras: @types/<pkg> for pins that don't ship their own
+/// types. Goes into `<deps>/types`, which the TypeScript plugin reads. Node's
+/// own types are shared, see `ensure_node_types`.
 pub fn ensure_types(
     deps_dir: &Path,
     pins: &[Pin],
@@ -163,10 +223,7 @@ pub fn ensure_types(
     if !force && dir.join(READY).is_file() {
         return Ok(());
     }
-    let mut deps = vec![(
-        "@types/node".to_string(),
-        format!("^{}", node.version.major),
-    )];
+    let mut deps = vec![];
     for p in pins {
         if p.name.starts_with("@types/") {
             continue;
@@ -188,18 +245,91 @@ pub fn ensure_types(
             deps.push((tname, "*".into()));
         }
     }
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let list: Vec<String> = deps.iter().map(|(n, s)| format!("{n}@{s}")).collect();
-    eprintln!("node-x: adding editor types {}", list.join(", "));
-    fs::write(
-        dir.join("package.json"),
-        package_json("node-x-types", &deps),
-    )
-    .map_err(|e| e.to_string())?;
-    npm_install(node, &dir)?;
-    fs::write(dir.join(READY), list.join("\n") + "\n").map_err(|e| e.to_string())?;
+    if !list.is_empty() {
+        eprintln!("node-x: adding editor types {}", list.join(", "));
+    }
+    install_into(&dir, "node-x-types", &deps, node, &list)
+}
+
+/// Installs `deps` into a fresh `dir` next to it, then moves it in place.
+fn install_into(
+    dir: &Path,
+    name: &str,
+    deps: &[(String, String)],
+    node: &NodeInstall,
+    list: &[String],
+) -> Result<(), String> {
+    let parent = dir.parent().unwrap();
+    fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
+    let base = dir.file_name().unwrap().to_string_lossy();
+    let tmp = parent.join(format!(".tmp-{base}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    let res = (|| {
+        fs::write(tmp.join("package.json"), package_json(name, deps)).map_err(|e| e.to_string())?;
+        if !deps.is_empty() {
+            npm_install(node, &tmp, false)?;
+        }
+        fs::write(tmp.join(READY), list.join("\n") + "\n").map_err(|e| e.to_string())
+    })();
+    if let Err(e) = res {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
+    let _ = fs::remove_dir_all(dir);
+    if fs::rename(&tmp, dir).is_err() {
+        let _ = fs::remove_dir_all(&tmp);
+        if !dir.join(READY).is_file() {
+            return Err(format!("couldn't move types into {}", dir.display()));
+        }
+    }
     Ok(())
+}
+
+/// Cache key for a script's `--node` range (none is its own key). Mirrored in
+/// the TypeScript plugin.
+pub fn node_key(range: Option<&str>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"node-x-node-v1\n");
+    h.update(range.unwrap_or("").as_bytes());
+    h.finalize()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// @types/node for this Node's major, shared by every script on it, in
+/// `<cache>/types/node-<major>`. Also notes in `<cache>/types/for-<key>`
+/// which major a `--node` range picked, so the editor knows where to look.
+pub fn ensure_node_types(
+    node: &NodeInstall,
+    range: Option<&str>,
+    force: bool,
+) -> Result<PathBuf, String> {
+    let major = node.version.major;
+    let root = paths::types_dir();
+    let dir = root.join(format!("node-{major}"));
+    if force || !dir.join(READY).is_file() {
+        let deps = vec![("@types/node".to_string(), format!("^{major}"))];
+        eprintln!("node-x: adding Node {major} types (@types/node@^{major})");
+        install_into(
+            &dir,
+            "node-x-node-types",
+            &deps,
+            node,
+            &[format!("@types/node@^{major}")],
+        )?;
+    }
+    let pointer = root.join(format!("for-{}", node_key(range)));
+    if fs::read_to_string(&pointer).ok().as_deref() != Some(&format!("{major}\n")) {
+        let tmp = root.join(format!(".tmp-for-{}", std::process::id()));
+        fs::write(&tmp, format!("{major}\n")).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &pointer).map_err(|e| e.to_string())?;
+    }
+    Ok(dir)
 }
 
 #[cfg(test)]
@@ -208,5 +338,12 @@ mod tests {
     fn types_names() {
         assert_eq!(super::types_name("express"), "@types/express");
         assert_eq!(super::types_name("@babel/core"), "@types/babel__core");
+    }
+
+    #[test]
+    fn node_keys() {
+        // Same values as the TypeScript plugin's nodeKey.
+        assert_eq!(super::node_key(None), "b3628b0fa121ca2a");
+        assert_eq!(super::node_key(Some("24")), "9979855ef1d8882d");
     }
 }

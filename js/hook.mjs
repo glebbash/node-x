@@ -97,12 +97,14 @@ if (env.NODE_X_WATCH && entry && env.NODE_X_DEPS_ROOT) {
     const dir = path.join(env.NODE_X_DEPS_ROOT, pinsHash(pins))
     if (dir !== deps) {
       deps = dir
-      if (!fs.existsSync(path.join(dir, '.node-x-ok'))) {
+      // Not installed yet, or installed by the editor with install scripts
+      // still to run.
+      if (!fs.existsSync(path.join(dir, '.node-x-ok')) || fs.existsSync(path.join(dir, '.node-x-scripts'))) {
         // The binary prints what it installs, and npm's error if that fails.
         // Don't stop here on failure: the script has to load so Node keeps
         // watching it, and its npm: imports report the failure instead.
         try {
-          execFileSync(env.NODE_X_BIN || 'node-x', ['cache', '--no-types', '--quiet', entry], {
+          execFileSync(env.NODE_X_BIN || 'node-x', ['cache', '--no-types', '--quiet', '--scripts', entry], {
             stdio: ['ignore', 'inherit', 'inherit'],
           })
         } catch {

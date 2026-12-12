@@ -24,6 +24,7 @@ usage:
   node-x [--node=<range>] [node flags] <script.js|ts> [args...]
   node-x --watch <script>                           rerun on save (new npm: imports get installed)
   node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
+                                                    (install scripts wait for the first run)
   node-x node install <range>                       download an official Node build into node-x's cache
   node-x node list                                  show the Node installs node-x can see
   node-x versions [--all] <package>                 list a package's versions, latest first
@@ -65,6 +66,7 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("cache") => cmd_cache(&args[1..]),
+        Some("prefetch") => cmd_prefetch(&args[1..]),
         Some("node") => cmd_node(&args[1..]),
         Some("versions") => versions::cmd(&args[1..]),
         Some("setup") => match args.get(1).map(String::as_str) {
@@ -76,11 +78,12 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("clean") => {
-            let d = paths::cache_root().join("deps");
-            if d.exists() {
-                fs::remove_dir_all(&d).map_err(|e| format!("removing {}: {e}", d.display()))?;
+            for d in [paths::cache_root().join("deps"), paths::types_dir()] {
+                if d.exists() {
+                    fs::remove_dir_all(&d).map_err(|e| format!("removing {}: {e}", d.display()))?;
+                }
+                eprintln!("node-x: removed {}", d.display());
             }
-            eprintln!("node-x: removed {}", d.display());
             Ok(ExitCode::SUCCESS)
         }
         Some("run") => cmd_run(&args[1..]),
@@ -91,17 +94,24 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
 struct Prepared {
     script: PathBuf,
     node: NodeInstall,
+    node_range: Option<String>,
     node_flags: Vec<String>,
     deps: Option<PathBuf>,
     pins: Vec<script::Pin>,
 }
 
-fn prepare(script_path: &Path, cli: &script::Shebang, force: bool) -> Result<Prepared, String> {
+fn prepare(
+    script_path: &Path,
+    cli: &script::Shebang,
+    force: bool,
+    scripts: bool,
+) -> Result<Prepared, String> {
     let source = fs::read_to_string(script_path)
         .map_err(|e| format!("can't read {}: {e}", script_path.display()))?;
     let sb = script::parse_shebang(&source);
     let pins = script::scan_pins(&source).map_err(|e| format!("{}: {e}", script_path.display()))?;
-    let req = match cli.node.as_ref().or(sb.node.as_ref()) {
+    let node_range = cli.node.clone().or(sb.node.clone());
+    let req = match &node_range {
         Some(r) => Some(NodeReq::parse(r)?),
         None => None,
     };
@@ -110,13 +120,14 @@ fn prepare(script_path: &Path, cli: &script::Shebang, force: bool) -> Result<Pre
         None
     } else {
         let hash = script::pins_hash(&pins);
-        Some(install::ensure(&pins, &hash, &node, force)?)
+        Some(install::ensure(&pins, &hash, &node, force, scripts)?)
     };
     let mut node_flags = sb.node_flags;
     node_flags.extend(cli.node_flags.iter().cloned());
     Ok(Prepared {
         script: script_path.to_path_buf(),
         node,
+        node_range,
         node_flags,
         deps,
         pins,
@@ -198,7 +209,7 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
         return Err("no script given (try node-x --help)".into());
     };
     let script_path = PathBuf::from(script_arg);
-    let p = prepare(&script_path, &cli, false)?;
+    let p = prepare(&script_path, &cli, false, true)?;
 
     let mut cmd = Command::new(&p.node.bin);
     if is_ts(&p.script) {
@@ -247,6 +258,7 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
     let mut force = false;
     let mut types = true;
     let mut quiet = false;
+    let mut run_scripts = false;
     let mut scripts = vec![];
     let mut cli = script::Shebang::default();
     let mut i = 0;
@@ -255,6 +267,8 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
             "--force" | "-f" => force = true,
             "--no-types" => types = false,
             "--quiet" | "-q" => quiet = true,
+            // What a run does: install scripts run now (the watch hook uses it).
+            "--scripts" => run_scripts = true,
             "--node" if i + 1 < args.len() => {
                 i += 1;
                 cli.node = Some(args[i].clone());
@@ -269,7 +283,10 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
         return Err("usage: node-x cache [--force] [--no-types] [--quiet] <script>...".into());
     }
     for s in scripts {
-        let p = prepare(&s, &cli, force)?;
+        let p = prepare(&s, &cli, force, run_scripts)?;
+        if types {
+            install::ensure_node_types(&p.node, p.node_range.as_deref(), force)?;
+        }
         match &p.deps {
             Some(deps) => {
                 if types {
@@ -279,15 +296,59 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
                     eprintln!("node-x: {} is ready ({})", s.display(), deps.display());
                 }
             }
-            None => {
-                if types {
-                    let hash = script::pins_hash(&[]);
-                    let deps = install::ensure(&[], &hash, &p.node, force)?;
-                    install::ensure_types(&deps, &[], &p.node, force)?;
+            None => eprintln!("node-x: {} has no npm: imports", s.display()),
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// What the editor plugin runs in the background while you write a script:
+/// `node-x prefetch [--node=<range>] [name@version]...`. Gets the Node the
+/// script asks for (downloading it if nothing installed fits), its types, and
+/// the pins with their types. Install scripts wait for the first run.
+fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
+    let mut range = None;
+    let mut pins = vec![];
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--node" if i + 1 < args.len() => {
+                i += 1;
+                range = Some(args[i].clone());
+            }
+            a if a.starts_with("--node=") => range = Some(a[7..].to_string()),
+            a if a.starts_with('-') => return Err(format!("unknown flag {a} for prefetch")),
+            a => {
+                let (name, spec, _) = script::parse_specifier(a)?;
+                if !pins.iter().any(|p: &script::Pin| p.name == name) {
+                    pins.push(script::Pin { name, spec });
                 }
-                eprintln!("node-x: {} has no npm: imports", s.display());
             }
         }
+        i += 1;
+    }
+    let req = match &range {
+        Some(r) => Some(NodeReq::parse(r)?),
+        None => None,
+    };
+    let node = match node::find(req.as_ref()) {
+        Ok(n) => n,
+        Err(e) => match &req {
+            Some(r) => {
+                eprintln!(
+                    "node-x: nothing installed fits Node {}, downloading it",
+                    r.raw
+                );
+                download::install(r)?
+            }
+            None => return Err(e),
+        },
+    };
+    install::ensure_node_types(&node, range.as_deref(), false)?;
+    if !pins.is_empty() {
+        let hash = script::pins_hash(&pins);
+        let deps = install::ensure(&pins, &hash, &node, false, false)?;
+        install::ensure_types(&deps, &pins, &node, false)?;
     }
     Ok(ExitCode::SUCCESS)
 }

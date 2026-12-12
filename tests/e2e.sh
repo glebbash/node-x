@@ -56,6 +56,17 @@ kill "$wpid" 2>/dev/null || true
 wait "$wpid" 2>/dev/null || true
 cat "$work/watch.out"
 
+echo "== cache skips install scripts, the first run does them once"
+printf "import 'npm:core-js@3.39.0/actual/array/at.js'\nconsole.log([1, 2].at(-1))\n" > "$work/scripts.mjs"
+"$bin" cache --no-types "$work/scripts.mjs"
+deps="$(ls -d "$NODE_X_CACHE_DIR"/deps/*/ | while read -r d; do [ -f "$d/.node-x-scripts" ] && echo "$d"; done)"
+[ -n "$deps" ]
+"$bin" "$work/scripts.mjs" 2> "$work/scripts.err" | grep -q '^2$'
+grep -q 'running install scripts for core-js' "$work/scripts.err"
+[ ! -f "$deps/.node-x-scripts" ]
+"$bin" "$work/scripts.mjs" 2> "$work/scripts.err" | grep -q '^2$'
+! grep -q 'install scripts' "$work/scripts.err"
+
 echo "== cache + tsserver plugin"
 "$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 tsdk="$("$bin" tsdk)"
