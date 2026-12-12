@@ -1,8 +1,11 @@
 // node-x tsserver wrapper.
 //
-// The editor's `typescript.tsdk` setting points at this folder. We find the
-// editor's own TypeScript server, add the node-x plugin to its arguments and
-// load it in this same process, so everything else is the stock tsserver.
+// The editor's `typescript.tsdk` setting points at this folder. We load the
+// TypeScript node-x installed (the newest one that runs plugins, see
+// src/typescript.rs), add the node-x plugin to its arguments and run it in
+// this same process, so everything else is the stock tsserver. Until node-x
+// has one, or with "editorTypescript": true in config.json, it's the
+// editor's own TypeScript.
 'use strict'
 
 const fs = require('fs')
@@ -14,6 +17,28 @@ let config = {}
 try {
   config = JSON.parse(fs.readFileSync(configPath, 'utf8'))
 } catch {}
+
+const DAY = 24 * 60 * 60 * 1000
+
+function nodeXTsserver() {
+  const cacheDir = process.env.NODE_X_CACHE_DIR || config.cacheDir
+  if (!cacheDir) return null
+  let picked = null
+  try {
+    picked = JSON.parse(fs.readFileSync(path.join(cacheDir, 'typescript', 'editor.json'), 'utf8'))
+  } catch {}
+  const fresh = picked && Date.now() - (picked.checked || 0) < DAY
+  const bin = process.env.NODE_X_BIN || config.nodeXBin
+  if (!fresh && bin) {
+    try {
+      require('child_process')
+        .spawn(bin, ['ts'], { detached: true, stdio: 'ignore', windowsHide: true })
+        .on('error', () => {})
+        .unref()
+    } catch {}
+  }
+  return picked && picked.tsserver
+}
 
 const REL = path.join('extensions', 'node_modules', 'typescript', 'lib', 'tsserver.js')
 
@@ -42,6 +67,13 @@ function findRealTsserver() {
       if (up === dir) break
       dir = up
     }
+  }
+
+  // The TypeScript node-x picked. Looked up again once a day in the
+  // background; a new one is used from the next server start.
+  if (!config.editorTypescript) {
+    const p = nodeXTsserver()
+    if (ok(p)) return p
   }
 
   // The editor that started us: walk up from its executable.

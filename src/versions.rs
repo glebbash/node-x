@@ -201,6 +201,19 @@ fn save(name: &str, v: &Versions) -> Result<(), String> {
     })
 }
 
+/// The copy `fetch` left in the cache, with when it was fetched (ms since
+/// the epoch). None if there isn't one.
+pub fn cached(name: &str) -> Option<(Versions, u64)> {
+    let text = fs::read_to_string(cache_file(name)).ok()?;
+    let doc: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let mut v = from_json(&serde_json::json!({
+        "versions": doc["versions"],
+        "dist-tags": doc["tags"],
+    }));
+    v.missing = doc["missing"].as_bool() == Some(true);
+    Some((v, doc["fetched"].as_u64().unwrap_or(0)))
+}
+
 pub fn fetch(name: &str) -> Result<Versions, String> {
     if !valid_name(name) {
         return Err(format!("\"{name}\" isn't a valid npm package name"));

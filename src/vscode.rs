@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const TSSERVER: &str = include_str!("../tsdk/lib/tsserver.js");
 const PLUGIN: &str = include_str!("../tsdk/node_modules/node-x-ts-plugin/index.js");
 const PLUGIN_PKG: &str = include_str!("../tsdk/node_modules/node-x-ts-plugin/package.json");
-const FALLBACK_TS_VERSION: &str = "5.9.3";
+const FALLBACK_TS_VERSION: &str = "6.0.3";
 const KEY: &str = "typescript.tsdk";
 
 /// (name shown to the user, folder name in the config dir, app names used for installs,
@@ -184,9 +184,9 @@ pub fn write_tsdk(dry_run: bool) -> Result<PathBuf, String> {
         return Ok(lib);
     }
     let candidates = bundled_tsservers();
-    let version = candidates
-        .iter()
-        .find_map(|p| ts_version_of(p))
+    // The editor shows this as the TypeScript version in use.
+    let version = crate::typescript::editor_version()
+        .or_else(|| candidates.iter().find_map(|p| ts_version_of(p)))
         .unwrap_or_else(|| FALLBACK_TS_VERSION.to_string());
     let plugin_dir = root.join("node_modules").join("node-x-ts-plugin");
     fs::create_dir_all(&lib).map_err(|e| e.to_string())?;
@@ -195,7 +195,7 @@ pub fn write_tsdk(dry_run: bool) -> Result<PathBuf, String> {
     let pkg = serde_json::json!({
         "name": "typescript",
         "version": version,
-        "description": "node-x wrapper around the editor's own TypeScript server",
+        "description": "node-x TypeScript server wrapper",
         "private": true,
     });
     write_atomic(
@@ -239,6 +239,15 @@ pub fn setup(args: &[String]) -> Result<(), String> {
             "--remove" => remove = true,
             "--dry-run" => dry = true,
             _ => return Err(format!("unknown flag {a} (try --remove or --dry-run)")),
+        }
+    }
+    if !dry && !remove {
+        // Get the editor's TypeScript now, so the first window has it.
+        match crate::node::find(None).and_then(|n| crate::typescript::ensure(None, &n)) {
+            Ok(ts) => eprintln!("node-x: the editor will use TypeScript {}", ts.version),
+            Err(e) => eprintln!(
+                "node-x: couldn't get TypeScript yet ({e}), the editor's own is used until it can"
+            ),
         }
     }
     let tsdk = write_tsdk(dry || remove)?;

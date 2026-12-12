@@ -1,9 +1,11 @@
+mod check;
 mod download;
 mod install;
 mod jsonc;
 mod node;
 mod paths;
 mod script;
+mod typescript;
 mod versions;
 mod vscode;
 
@@ -21,7 +23,8 @@ const HELP: &str = "\
 node-x: run single-file Node scripts with pinned npm imports
 
 usage:
-  node-x [--node=<range>] [node flags] <script.js|ts> [args...]
+  node-x [--node=<range>] [--ts=<version>] [node flags] <script.js|ts> [args...]
+  node-x check [--ts=<version>] [<file|dir>...]     typecheck scripts (a folder: every file with a node-x shebang)
   node-x --watch <script>                           rerun on save (new npm: imports get installed)
   node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
                                                     (install scripts wait for the first run)
@@ -30,11 +33,12 @@ usage:
   node-x versions [--all] <package>                 list a package's versions, latest first
   node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
   node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
-  node-x clean                                      delete installed deps
+  node-x ts [<version>]                             install a TypeScript (default: the one the editor uses) and print it
+  node-x clean                                      delete installed deps and TypeScript
   node-x --version
 
 in a script:
-  #!/usr/bin/env -S node-x --node=24
+  #!/usr/bin/env -S node-x --node=24 --ts=6     (--ts is optional: the TypeScript the editor and check use)
   import chalk from \"npm:chalk@5.4.1\"
 
 env:
@@ -66,6 +70,8 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("cache") => cmd_cache(&args[1..]),
+        Some("check") => check::cmd(&args[1..]),
+        Some("ts") => cmd_ts(&args[1..]),
         Some("prefetch") => cmd_prefetch(&args[1..]),
         Some("node") => cmd_node(&args[1..]),
         Some("versions") => versions::cmd(&args[1..]),
@@ -78,7 +84,11 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("clean") => {
-            for d in [paths::cache_root().join("deps"), paths::types_dir()] {
+            for d in [
+                paths::cache_root().join("deps"),
+                paths::types_dir(),
+                paths::cache_root().join("typescript"),
+            ] {
                 if d.exists() {
                     fs::remove_dir_all(&d).map_err(|e| format!("removing {}: {e}", d.display()))?;
                 }
@@ -218,6 +228,26 @@ fn file_url(p: &Path) -> String {
         }
     }
     out
+}
+
+/// A folder in `<cache>/runtime` named after what goes in it, so a new
+/// node-x never runs an old copy.
+fn runtime_dir(name: &str, contents: &[&str]) -> Result<PathBuf, String> {
+    let mut h = Sha256::new();
+    for c in contents {
+        h.update(c.as_bytes());
+    }
+    let digest: String = h
+        .finalize()
+        .iter()
+        .take(6)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let dir = paths::cache_root()
+        .join("runtime")
+        .join(format!("{name}-{digest}"));
+    fs::create_dir_all(&dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
+    Ok(dir)
 }
 
 fn hook_path() -> Result<PathBuf, String> {
@@ -385,6 +415,20 @@ fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
         let deps = install::ensure(&pins, &hash, &node, false, false)?;
         install::ensure_types(&deps, &pins, &node, false)?;
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `node-x ts [<version>]`: installs the TypeScript a `--ts` value (or none)
+/// picks and prints its version and folder. The tsserver wrapper runs it in
+/// the background to keep the editor's TypeScript current.
+fn cmd_ts(args: &[String]) -> Result<ExitCode, String> {
+    let req = match args {
+        [] => None,
+        [v] => Some(typescript::TsReq::parse(v.trim_start_matches("--ts="))?),
+        _ => return Err("usage: node-x ts [<version>]".into()),
+    };
+    let ts = typescript::ensure(req.as_ref(), &node::find(None)?)?;
+    println!("{} {}", ts.version, ts.dir.display());
     Ok(ExitCode::SUCCESS)
 }
 

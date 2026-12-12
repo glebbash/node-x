@@ -14,15 +14,21 @@ pub struct Pin {
 pub struct Shebang {
     /// `--node=24` style version range.
     pub node: Option<String>,
+    /// `--ts=6` style TypeScript version for the editor and `node-x check`.
+    pub ts: Option<String>,
     /// Anything else that looks like a flag goes to node as is.
     pub node_flags: Vec<String>,
 }
 
 /// Is the first line a node-x shebang (`#!/usr/bin/env -S node-x ...`)?
-/// The TS plugin has the same check; this one keeps the tests honest.
-#[cfg(test)]
-pub fn is_node_x_shebang(first_line: &str) -> bool {
+/// The TS plugin has the same check.
+pub fn is_node_x_line(first_line: &str) -> bool {
     first_line.starts_with("#!") && shebang_tokens(first_line).is_some()
+}
+
+#[cfg(test)]
+fn is_node_x_shebang(first_line: &str) -> bool {
+    is_node_x_line(first_line)
 }
 
 fn shebang_tokens(first_line: &str) -> Option<Vec<&str>> {
@@ -64,6 +70,11 @@ pub fn parse_flags(args: &[String]) -> (Shebang, usize) {
         } else if a == "--node" && i + 1 < args.len() {
             i += 1;
             out.node = Some(args[i].clone());
+        } else if let Some(v) = a.strip_prefix("--ts=") {
+            out.ts = Some(v.to_string());
+        } else if a == "--ts" && i + 1 < args.len() {
+            i += 1;
+            out.ts = Some(args[i].clone());
         } else {
             out.node_flags.push(a.clone());
         }
@@ -198,6 +209,10 @@ mod tests {
         );
         assert_eq!(s.node.as_deref(), Some("24"));
         assert_eq!(s.node_flags, vec!["--max-old-space-size=100"]);
+        assert_eq!(s.ts, None);
+        let s = parse_shebang("#!/usr/bin/env -S node-x --node=24 --ts=6\n");
+        assert_eq!(s.ts.as_deref(), Some("6"));
+        assert!(s.node_flags.is_empty());
         assert_eq!(parse_shebang("console.log(1)"), Shebang::default());
     }
 
