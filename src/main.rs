@@ -190,6 +190,17 @@ fn ts_flags(v: &semver::Version) -> Result<Vec<String>, String> {
     }
 }
 
+/// The hook tells Node whether each script file is ESM or CommonJS, so a
+/// package.json nearby doesn't decide it. Before module.registerHooks
+/// (22.15, 23.5) the entry can still be checked against that package.json,
+/// so hide the warning it prints there. --disable-warning is 20.11+ / 21.3+.
+fn typeless_flag(v: &semver::Version) -> Option<&'static str> {
+    let (maj, min) = (v.major, v.minor);
+    let has_hooks = (maj == 22 && min >= 15) || (maj == 23 && min >= 5) || maj >= 24;
+    let has_flag = (maj == 20 && min >= 11) || (maj == 21 && min >= 3) || maj >= 22;
+    (has_flag && !has_hooks).then_some("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON")
+}
+
 fn file_url(p: &Path) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
     let mut out = String::from(if s.starts_with('/') {
@@ -238,6 +249,7 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
     if is_ts(&p.script) {
         cmd.args(ts_flags(&p.node.version)?);
     }
+    cmd.args(typeless_flag(&p.node.version));
     cmd.args(&p.node_flags);
     // The hook also runs for scripts without pins: it's what tells you that a
     // helper file can't have npm: imports of its own.

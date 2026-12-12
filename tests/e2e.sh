@@ -83,6 +83,25 @@ wait
 for i in 1 2 3 4; do grep -q '^2$' "$work/par$i.out"; done
 [ "$(cat "$work"/par*.err | grep -c 'running install scripts')" = 1 ]
 
+echo "== a package.json and node_modules nearby don't leak into the script"
+near="$work/near" && mkdir -p "$near/node_modules/chalk" "$near/tmp"
+printf '{"name":"near"}\n' > "$near/package.json"
+printf '{"name":"chalk","main":"index.js"}\n' > "$near/node_modules/chalk/package.json"
+printf 'module.exports = { blue: (s) => s }\n' > "$near/node_modules/chalk/index.js"
+printf "export const greet = (who: string): string => 'near ' + who\n" > "$near/tmp/dep.ts"
+printf "import { greet } from './dep.ts'\nconsole.log(greet(process.argv[2]))\n" > "$near/tmp/hello.ts"
+"$bin" "$near/tmp/hello.ts" one > "$near/out" 2> "$near/err"
+cat "$near/out" "$near/err"
+grep -q 'near one' "$near/out"
+! grep -q 'MODULE_TYPELESS_PACKAGE_JSON' "$near/err"
+printf '{"name":"near","type":"commonjs"}\n' > "$near/package.json"
+"$bin" "$near/tmp/hello.ts" two | grep -q 'near two'
+printf "import chalk from 'chalk'\nconsole.log(chalk.blue('x'))\n" > "$near/tmp/bare.ts"
+set +e; err="$("$bin" "$near/tmp/bare.ts" 2>&1)"; code=$?; set -e
+echo "$err"
+[ "$code" = 1 ]
+grep -q '"npm:chalk@<version>"' <<<"$err"
+
 echo "== cache + tsserver plugin"
 "$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 tsdk="$("$bin" tsdk)"
