@@ -194,5 +194,20 @@ if (process.env.NODE_X_BIN) {
   check(!diag.body.some((d) => d.code === 2307), 'helper.ts: no "Cannot find module" on top of it')
 }
 
+// What Node's type stripping can't run is an error in the editor too.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-strip-'))
+  const file = path.join(dir, 'strip.ts')
+  fs.writeFileSync(path.join(dir, 'shape.ts'), 'export interface Shape { a: number }\n')
+  fs.writeFileSync(
+    file,
+    '#!/usr/bin/env -S node-x\nenum Color { Red }\nimport { Shape } from "./shape.ts"\nconst s: Shape = { a: Color.Red }\nconsole.log(s)\n'
+  )
+  await request('open', { file })
+  const codes = (await request('semanticDiagnosticsSync', { file })).body.map((d) => d.code)
+  check(codes.includes(1294), 'strip.ts: enum is flagged (erasableSyntaxOnly)')
+  check(codes.includes(1484), 'strip.ts: a type imported without `type` is flagged (verbatimModuleSyntax)')
+}
+
 server.kill()
 process.exit(failed ? 1 : 0)
