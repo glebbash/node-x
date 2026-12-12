@@ -42,7 +42,7 @@ fn npm_to(node: &NodeInstall, dir: &Path, args: &[&str], stdout: Stdio) -> Resul
             node.version
         )
     })?;
-    let status = Command::new(&node.bin)
+    let out = Command::new(&node.bin)
         .arg(&cli)
         .args(args)
         .args(["--no-audit", "--no-fund", "--loglevel=error"])
@@ -51,13 +51,74 @@ fn npm_to(node: &NodeInstall, dir: &Path, args: &[&str], stdout: Stdio) -> Resul
         .env("npm_config_update_notifier", "false")
         .stdin(Stdio::null())
         .stdout(stdout)
-        .stderr(Stdio::inherit())
-        .status()
+        .stderr(Stdio::piped())
+        .output()
         .map_err(|e| format!("running npm: {e}"))?;
-    if !status.success() {
-        return Err(format!("npm {} failed ({status})", args[0]));
+    let err = String::from_utf8_lossy(&out.stderr);
+    if out.status.success() {
+        eprint!("{err}");
+        return Ok(());
     }
-    Ok(())
+    if let Some(msg) = explain_npm_error(&err) {
+        return Err(msg);
+    }
+    eprint!("{err}");
+    Err(format!("npm {} failed ({})", args[0], out.status))
+}
+
+/// One line for the npm failures people actually hit, in place of npm's
+/// own wall of text. None means show npm's output as is.
+fn explain_npm_error(err: &str) -> Option<String> {
+    let code = err
+        .lines()
+        .find_map(|l| l.strip_prefix("npm error code "))
+        .map(str::trim)?;
+    match code {
+        "E404" => {
+            // npm error 404  'slugifyy@1.6.6' is not in this registry.
+            let spec = err
+                .lines()
+                .find_map(|l| l.split('\'').nth(1).filter(|_| l.contains("is not in this registry")))?;
+            let name = split_spec(spec).0;
+            // Private scoped packages 404 too when npm isn't logged in.
+            let private = if name.starts_with('@') {
+                " If it's private, check your npm login or .npmrc."
+            } else {
+                ""
+            };
+            Some(format!(
+                "there's no package called {name} on npm, is the name right? (\"npm:{spec}\"){private}"
+            ))
+        }
+        "ETARGET" => {
+            // npm error notarget No matching version found for slugify@9.9.9.
+            let spec = err
+                .lines()
+                .find_map(|l| l.split("No matching version found for ").nth(1))?
+                .trim_end_matches('.');
+            let (name, version) = split_spec(spec);
+            let mut msg = format!("{name} has no version {version}");
+            if let Ok(v) = crate::versions::fetch(name) {
+                if let Some(latest) = v.tags.get("latest") {
+                    msg += &format!(", the latest is {latest}");
+                }
+            }
+            msg += &format!(" (see `node-x versions {name}`)");
+            Some(msg)
+        }
+        "ENOTFOUND" | "EAI_AGAIN" | "ECONNREFUSED" | "ECONNRESET" | "ETIMEDOUT" => Some(format!(
+            "couldn't reach the npm registry ({code}), are you offline? Scripts that already ran once still work offline."
+        )),
+        _ => None,
+    }
+}
+
+/// `@scope/name@1.2.3` -> (`@scope/name`, `1.2.3`)
+fn split_spec(spec: &str) -> (&str, &str) {
+    match spec[1..].find('@') {
+        Some(i) => (&spec[..i + 1], &spec[i + 2..]),
+        None => (spec, ""),
+    }
 }
 
 fn npm_install(node: &NodeInstall, dir: &Path, scripts: bool) -> Result<(), String> {
@@ -354,6 +415,25 @@ pub fn ensure_node_types(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn explains_common_npm_errors() {
+        let e404 = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/slugifyy - Not found\nnpm error 404\nnpm error 404  'slugifyy@1.6.6' is not in this registry.\n";
+        assert_eq!(
+            super::explain_npm_error(e404).unwrap(),
+            "there's no package called slugifyy on npm, is the name right? (\"npm:slugifyy@1.6.6\")"
+        );
+        let offline = "npm error code ENOTFOUND\nnpm error syscall getaddrinfo\n";
+        assert!(super::explain_npm_error(offline)
+            .unwrap()
+            .contains("offline"));
+        assert_eq!(super::explain_npm_error("npm error code EWEIRD\n"), None);
+        assert_eq!(
+            super::split_spec("@hono/node-server@2.1.11"),
+            ("@hono/node-server", "2.1.11")
+        );
+        assert_eq!(super::split_spec("ms@2.1.3"), ("ms", "2.1.3"));
+    }
+
     #[test]
     fn types_names() {
         assert_eq!(super::types_name("express"), "@types/express");
