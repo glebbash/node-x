@@ -91,6 +91,24 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
     }
 }
 
+/// A range or tag (`^1.6.0`, `latest`) would be installed once and then
+/// never move, so a script says the exact version it runs.
+fn not_exact(pin: &script::Pin) -> String {
+    let name = &pin.name;
+    let mut msg = format!(
+        "\"npm:{name}@{}\" isn't an exact version, and node-x would keep whatever it installed first. Pin one",
+        pin.spec
+    );
+    match versions::fetch(name)
+        .ok()
+        .and_then(|v| versions::resolve(&v, &pin.spec))
+    {
+        Some(v) => msg += &format!(", like \"npm:{name}@{v}\""),
+        None => msg += &format!(" (see `node-x versions {name}`)"),
+    }
+    msg
+}
+
 struct Prepared {
     script: PathBuf,
     node: NodeInstall,
@@ -110,6 +128,11 @@ fn prepare(
         .map_err(|e| format!("can't read {}: {e}", script_path.display()))?;
     let sb = script::parse_shebang(&source);
     let pins = script::scan_pins(&source).map_err(|e| format!("{}: {e}", script_path.display()))?;
+    for pin in &pins {
+        if semver::Version::parse(&pin.spec).is_err() {
+            return Err(format!("{}: {}", script_path.display(), not_exact(pin)));
+        }
+    }
     let node_range = cli.node.clone().or(sb.node.clone());
     let req = match &node_range {
         Some(r) => Some(NodeReq::parse(r)?),

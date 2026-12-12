@@ -34,6 +34,14 @@ echo "== unpinned import is an error"
 printf "import x from 'npm:chalk'\n" > "$work/bad.mjs"
 ! "$bin" "$work/bad.mjs" 2>/dev/null
 
+echo "== a range or tag is an error that names an exact version"
+printf "import ms from 'npm:ms@^2.0.0'\n" > "$work/range.mjs"
+set +e; err="$("$bin" "$work/range.mjs" 2>&1)"; code=$?; set -e
+echo "$err"
+[ "$code" = 1 ]
+grep -q "isn't an exact version" <<<"$err"
+grep -q '"npm:ms@2\.' <<<"$err"
+
 echo "== npm: imports only work in the script you run"
 printf "import ms from 'npm:ms@2.1.1'\nexport const day = ms('1d')\n" > "$work/helper.mjs"
 printf "import { day } from './helper.mjs'\nconsole.log(day)\n" > "$work/uses-helper.mjs"

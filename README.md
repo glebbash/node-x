@@ -74,7 +74,7 @@ Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
 ## Limitations
 
 - **`npm:` imports only work in the script you run.** Helper files it imports can use relative imports and Node built-ins, but not `npm:`. If you need that, it's a project now, so give it a `package.json`.
-- **The version is required:** `npm:ms@2.1.3`, not `npm:ms`. One version per package per script.
+- **An exact version is required:** `npm:ms@2.1.3`, not `npm:ms`, `npm:ms@latest` or `npm:ms@^2`. One version per package per script.
 - **The import has to be a plain string.** `` `npm:${name}` `` won't get installed.
 - **TypeScript needs Node 22.6 or newer** and runs on Node's own type stripping, so no `enum` or `namespace` (VS Code flags them, and type imports need `import type`).
 - **A repo that picks its own TypeScript version in VS Code** ("Use Workspace Version") wins there, so scripts in that repo don't get types.

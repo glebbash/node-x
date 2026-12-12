@@ -226,6 +226,21 @@ pub fn fetch(name: &str) -> Result<Versions, String> {
     Ok(v)
 }
 
+/// The exact version a tag or range points at today: `latest` -> 1.6.9,
+/// `^1.6.0` -> the newest 1.x.
+pub fn resolve(v: &Versions, spec: &str) -> Option<String> {
+    if let Some(t) = v.tags.get(spec) {
+        return Some(t.clone());
+    }
+    let req = semver::VersionReq::parse(spec).ok()?;
+    v.versions
+        .iter()
+        .filter_map(|s| semver::Version::parse(s).ok())
+        .filter(|ver| ver.pre.is_empty() && req.matches(ver))
+        .max()
+        .map(|ver| ver.to_string())
+}
+
 /// Latest first, then other releases newest first, then prereleases (only
 /// the tagged ones unless `all`). The TypeScript plugin uses the same order.
 fn display_order(v: &Versions, all: bool) -> Vec<&String> {
@@ -281,6 +296,30 @@ pub fn cmd(args: &[String]) -> Result<std::process::ExitCode, String> {
         }
     }
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod resolve_tests {
+    #[test]
+    fn tags_and_ranges_resolve_to_one_version() {
+        let v = super::Versions {
+            versions: ["1.5.0", "1.6.0", "1.6.9", "2.0.0-beta.1"]
+                .map(String::from)
+                .to_vec(),
+            tags: [
+                ("latest".to_string(), "1.6.9".to_string()),
+                ("next".to_string(), "2.0.0-beta.1".to_string()),
+            ]
+            .into_iter()
+            .collect(),
+            missing: false,
+        };
+        assert_eq!(super::resolve(&v, "latest").as_deref(), Some("1.6.9"));
+        assert_eq!(super::resolve(&v, "next").as_deref(), Some("2.0.0-beta.1"));
+        assert_eq!(super::resolve(&v, "~1.5.0").as_deref(), Some("1.5.0"));
+        assert_eq!(super::resolve(&v, "*").as_deref(), Some("1.6.9"));
+        assert_eq!(super::resolve(&v, "^3").as_deref(), None);
+    }
 }
 
 #[cfg(test)]
