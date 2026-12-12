@@ -83,6 +83,13 @@ function pinsHash(pins) {
   return h.digest('hex').slice(0, 16)
 }
 
+// See NODE_X_COMPILE_CACHE in src/main.rs. Node 22.1+ has the API.
+if (env.NODE_X_COMPILE_CACHE && !env.NODE_COMPILE_CACHE && !env.NODE_DISABLE_COMPILE_CACHE) {
+  try {
+    module.enableCompileCache?.(env.NODE_X_COMPILE_CACHE)
+  } catch {}
+}
+
 let deps = env.NODE_X_DEPS || null
 let installFailed = false
 

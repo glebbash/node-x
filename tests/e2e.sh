@@ -16,6 +16,9 @@ echo "$out"
 grep -q 'ms: 172800000' <<<"$out"
 grep -q 'args: one two' <<<"$out"
 
+echo "== compile cache"
+[ -d "$NODE_X_CACHE_DIR/compile" ]
+
 echo "== server"
 "$bin" cache --no-types "$here/examples/server.ts"
 PORT=38765 "$bin" "$here/examples/server.ts" &
