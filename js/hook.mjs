@@ -83,6 +83,21 @@ function pinsHash(pins) {
   return h.digest('hex').slice(0, 16)
 }
 
+// Same rule as the binary: once a deps dir's install scripts ran under one
+// Node major, other majors get their own `<hash>-node<major>` dir, because
+// native addons only load on the major they were built for.
+function dirForThisNode(base) {
+  const major = process.versions.node.split('.')[0]
+  let builtFor
+  try {
+    builtFor = fs.readFileSync(path.join(base, '.node-x-abi'), 'utf8').trim()
+  } catch {
+    return base
+  }
+  if (builtFor === major || fs.existsSync(path.join(base, '.node-x-scripts'))) return base
+  return `${base}-node${major}`
+}
+
 let deps = env.NODE_X_DEPS || null
 let installFailed = false
 
@@ -95,9 +110,9 @@ if (env.NODE_X_WATCH && entry && env.NODE_X_DEPS_ROOT) {
   } catch {}
   const pins = text == null ? null : scanPins(text)
   if (pins && pins.size) {
-    const dir = path.join(env.NODE_X_DEPS_ROOT, pinsHash(pins))
+    const base = path.join(env.NODE_X_DEPS_ROOT, pinsHash(pins))
+    let dir = dirForThisNode(base)
     if (dir !== deps) {
-      deps = dir
       // Not installed yet, or installed by the editor with install scripts
       // still to run.
       if (!fs.existsSync(path.join(dir, '.node-x-ok')) || fs.existsSync(path.join(dir, '.node-x-scripts'))) {
@@ -111,7 +126,9 @@ if (env.NODE_X_WATCH && entry && env.NODE_X_DEPS_ROOT) {
         } catch {
           installFailed = true
         }
+        dir = dirForThisNode(base)
       }
+      deps = dir
     }
   } else if (pins && !pins.size) {
     deps = null
