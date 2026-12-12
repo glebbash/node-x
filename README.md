@@ -1,37 +1,31 @@
 # node-x
 
-Deno-style `npm:` imports for plain Node scripts. No manual installs, shebang ready, types in VS Code.
+**npm packages and proper TypeScript in a single Node script.** No `package.json`, no `node_modules`, no `tsconfig.json`, no install step, and full types in your editor.
 
-<img src="docs/compare-node-x.gif" width="380" alt="node-x: paste the script, pick a version, run it twice"> <img src="docs/compare-usual.gif" width="380" alt="the usual way: npm init, installs, tsconfig, then run">
+![The same hello script written and run twice, side by side. node-x: open the file, pick a chalk version from the editor's list, run it, and the folder holds only hello.ts. The usual way: npm init, install TypeScript, tsx and Node's types, tsc --init, set the module type, npm i chalk, then run, and the folder ends up with five entries.](docs/race.gif)
 
-## Why
-
-You want a quick script that uses one package. With plain Node that means a folder, `npm init`, `npm install`, a tsconfig and something to run TypeScript, all for one file.
-
-With node-x the script is the whole thing:
+## No project, just a script
 
 ```ts
-#!/usr/bin/env -S node-x
-import slugify from "npm:slugify@1.6.6"
+#!/usr/bin/env -S node-x --node=24
+import chalk from 'npm:chalk@6.0.1';
 
-const text = process.argv[2] ?? "world"
-console.log(slugify(text))
+const name = process.argv[2] ?? 'World';
+console.log('Hello', chalk.green(name));
 ```
 
-`chmod +x` it and run it. The first run installs the package into a shared cache, and every run after that starts right away. No `node_modules` next to your script, and VS Code still gives you full types.
+```console
+$ chmod +x hello.ts
+$ ./hello.ts world
+Hello world
+```
 
-## What it's for
+The package versions are in the imports and the Node version is in the shebang, so the file says everything it needs. Drop it in `~/bin`, send it to a friend, come back to it in a year.
 
-Good fit:
-
-- One-off scripts and small tools you keep in `~/bin` or a scripts folder
-- Trying out a package without setting up a project
-- Small servers, bots and cron jobs that fit in a file or two
-
-Not a good fit:
-
-- Projects with several files that each need their own packages. Give it a `package.json`.
-- Libraries you publish, or anything you bundle for the browser
+- **Types before the first run.** Open the file and VS Code fetches Node's types and your packages in the background. The squiggles go away on their own.
+- **Versions as you type.** Type `'npm:chalk@` and the editor lists chalk's versions, latest first.
+- **Nothing lands next to your script.** Packages go into a shared cache, and scripts with the same imports share one install.
+- **The Node you already have.** node-x uses your `node`, or one from nvm, fnm, Volta, mise, asdf or n, and downloads one only when nothing fits.
 
 ## Install
 
@@ -39,51 +33,28 @@ Not a good fit:
 curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
 ```
 
-Works on Linux, macOS and WSL. It also sets up VS Code (and Cursor, VSCodium, Windsurf) so your scripts get types. Windows builds are on the releases page, or build it yourself with `cargo install --git https://github.com/glebbash/node-x`.
+Linux, macOS and WSL. It also sets up VS Code, Cursor, VSCodium and Windsurf. Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
 
-## Usage
+## What it actually is
 
-```sh
-./script.ts                    # or: node-x ./script.ts
-node-x --watch ./script.ts     # rerun on save, new imports get installed
-node-x cache ./script.ts       # install ahead of time
-node-x versions slugify        # list a package's versions, latest first
-node-x clean                   # delete installed packages
-```
+There's no new runtime here. Everything node-x does was already possible with plain Node and plain TypeScript. It does the setup for you, per file, so you never see it.
 
-The [examples](examples) folder has a [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.png">
+  <img src="docs/how-it-works-light.png" alt="Running hello.ts starts the node-x binary, which npm installs the pinned packages into a shared cache and starts node with a resolver hook that loads them from there. Opening hello.ts in your editor uses the editor's own TypeScript with one node-x plugin, which reads types and versions from the same cache.">
+</picture>
 
-## Types in VS Code
+- **A small binary**, about 2 MB, with nothing else to install. It reads the shebang and the imports, picks a Node, installs the pinned packages with that Node's own npm into the cache, then starts `node` with a resolver hook.
+- **A resolver hook**, loaded with `node --import`. It points `npm:chalk@6.0.1` at the cached copy. The rest is stock Node, including its built-in TypeScript support.
+- **A TypeScript server wrapper** for your editor. It loads the editor's own TypeScript with one plugin added, which points `npm:` imports at the same cache and gives the file Node's types.
 
-![types in VS Code](docs/vscode.gif)
+## Is it for you?
 
-Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
+Yes, for scripts and small tools you keep in a folder, trying a package without making a project, and small servers, bots and cron jobs that fit in a file or two.
 
-You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached. Packages' install scripts are skipped while caching and run once, on that first run.
+No, once you have several files that each need their own packages, a library you publish, or anything you bundle for the browser. Those want a `package.json`.
 
-Type `"npm:slugify@` and VS Code lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second. Pick one and it gets cached the same way.
+## More
 
-In WSL or over SSH, run the installer there after VS Code has connected once.
-
-## Picking a Node version
-
-Put `--node=<version>` in the shebang, like `--node=24`. node-x uses your `node` if it fits, then looks at builds from nvm, fnm, Volta, mise, asdf or n. If nothing fits it tells you what to install, and `node-x node install 24` gets one for you. In VS Code that happens on its own as soon as the shebang is there.
-
-Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
-
-## Limitations
-
-- **`npm:` imports only work in the script you run.** Helper files it imports can use relative imports and Node built-ins, but not `npm:`. If you need that, it's a project now, so give it a `package.json`.
-- **An exact version is required:** `npm:ms@2.1.3`, not `npm:ms`, `npm:ms@latest` or `npm:ms@^2`. One version per package per script.
-- **The import has to be a plain string.** `` `npm:${name}` `` won't get installed.
-- **TypeScript needs Node 22.6 or newer** and runs on Node's own type stripping, so no `enum` or `namespace` (VS Code flags them, and type imports need `import type`).
-- **A repo that picks its own TypeScript version in VS Code** ("Use Workspace Version") wins there, so scripts in that repo don't get types.
-
-## Development
-
-```sh
-cargo test
-tests/e2e.sh   # real npm installs and a real tsserver
-```
-
-Bumping `version` in `Cargo.toml` on main makes a release.
+- [Guide](docs/guide.md): commands, the editor side, picking a Node version, limitations and development
+- [Examples](examples): [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts)

@@ -1,0 +1,77 @@
+# node-x guide
+
+The [README](../README.md) has the pitch. This page has the details.
+
+## Commands
+
+```sh
+./script.ts                    # or: node-x ./script.ts
+node-x --watch ./script.ts     # rerun on save, new imports get installed
+node-x cache ./script.ts       # install ahead of time
+node-x versions chalk          # list a package's versions, latest first
+node-x node install 24         # get a Node 24 for scripts that ask for it
+node-x node list               # the Node installs node-x can see
+node-x setup vscode            # redo the editor setup (--remove undoes it)
+node-x clean                   # delete installed packages
+```
+
+The first run of a script installs its packages, and every run after that starts right away. A package's install scripts run once, on that first run.
+
+## Imports
+
+```ts
+import chalk from 'npm:chalk@6.0.1';          // a package
+import chunk from 'npm:lodash@4.17.21/chunk.js'; // a file inside one
+import fs from 'node:fs';                      // Node built-ins as usual
+import { helper } from './helper.ts';          // your own files
+```
+
+The [kitchen sink](../examples/kitchen-sink.mjs) has every style, including `require` and dynamic `import()`.
+
+## In the editor
+
+![types in VS Code](vscode.gif)
+
+The installer points your editor's `typescript.tsdk` setting at a small wrapper. The wrapper loads the editor's own TypeScript and adds one plugin, so everything else stays stock. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
+
+You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached.
+
+Type `"npm:chalk@` and the editor lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second.
+
+The editor also flags what Node won't run: an `npm:` import in a helper file, a bare `import 'chalk'`, `./helper` without its extension, and TypeScript that Node can't strip, like `enum`.
+
+In WSL or over SSH, run the installer there after the editor has connected once.
+
+## Picking a Node version
+
+Put `--node=<version>` in the shebang, like `--node=24`. node-x uses your `node` if it fits, then looks at builds from nvm, fnm, Volta, mise, asdf or n. If nothing fits it tells you what to install, and `node-x node install 24` gets one for you. The editor does that on its own as soon as the shebang is there.
+
+Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
+
+## Limitations
+
+- **`npm:` imports only work in the script you run.** Helper files it imports can use relative imports and Node built-ins, but not `npm:`. If you need that, it's a project now, so give it a `package.json`.
+- **A script stands on its own.** It doesn't use a `package.json` or `node_modules` it happens to sit next to, so `import chalk from 'chalk'` is an error even if a chalk is installed nearby: write `npm:chalk@<version>`. The script is ESM if it has `import` or `export`, whatever that `package.json` says.
+- **Relative imports need the real file name,** like `./helper.ts`, because that's what Node loads.
+- **An exact version is required:** `npm:ms@2.1.3`, not `npm:ms`, `npm:ms@latest` or `npm:ms@^2`. One version per package per script.
+- **The import has to be a plain string.** `` `npm:${name}` `` won't get installed.
+- **TypeScript needs Node 22.6 or newer** and runs on Node's own type stripping, so no `enum` or `namespace`, and type imports need `import type`.
+- **A repo that picks its own TypeScript version in the editor** ("Use Workspace Version") wins there, so scripts in that repo don't get types.
+
+## How a run works
+
+1. The binary reads the shebang and the `npm:` imports.
+2. It picks a Node that fits `--node`, from your `PATH`, a version manager, or its own downloads.
+3. It installs the pins with that Node's own npm into a hidden project in the cache, so `~/.npmrc`, registries and auth work the way they always do. Scripts with the same set of pins share it.
+4. It starts `node --import <hook> script.ts`. The hook maps `npm:name@version/sub/path` to that hidden project and leaves everything else to Node.
+
+The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages.
+
+## Development
+
+```sh
+cargo test
+tests/e2e.sh   # real npm installs and a real tsserver
+```
+
+Bumping `version` in `Cargo.toml` on main makes a release.

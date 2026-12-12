@@ -145,6 +145,72 @@ function strip(specifier) {
 
 const isNpm = (s) => typeof s === 'string' && s.startsWith('npm:')
 
+// A node-x script stands on its own: it doesn't read a package.json or a
+// node_modules folder it happens to sit next to. "Local" is the script and
+// the files it imports by path, anywhere outside node_modules.
+const SCRIPT_EXT = /\.(c|m)?(t|j)s$/
+function localFile(url) {
+  if (typeof url !== 'string' || !url.startsWith('file:')) return null
+  let file
+  try {
+    file = fileURLToPath(url)
+  } catch {
+    return null
+  }
+  if (!SCRIPT_EXT.test(file) || file.split(/[\\/]/).includes('node_modules')) return null
+  return file
+}
+
+// Node picks .ts and .js as ESM or CommonJS from the nearest package.json,
+// which can be anyone's: a "type": "commonjs" one breaks the script and one
+// without "type" prints MODULE_TYPELESS_PACKAGE_JSON on every run. A file
+// with import/export is ESM whatever that package.json says. (A CommonJS
+// file is left to Node: under "type": "module", Node 24 loads it as ESM
+// even when told otherwise.)
+const ESM_SYNTAX = /^[ \t]*(import\s*[\w{*'"]|export\s*[\w{*])|\bimport\.meta\b/m
+const formats = new Map()
+function formatOf(url) {
+  if (formats.has(url)) return formats.get(url)
+  const format = detectFormat(url)
+  formats.set(url, format)
+  return format
+}
+function detectFormat(url) {
+  const file = localFile(url)
+  if (!file || !/\.(t|j)s$/.test(file)) return null
+  let text
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+  if (!ESM_SYNTAX.test(text)) return null
+  return file.endsWith('.ts') ? 'module-typescript' : 'module'
+}
+
+// "chalk" (not "npm:chalk@5.4.1") would come from whatever node_modules is
+// nearby, so it works on one machine and not the next. Builtins and paths
+// are fine.
+function isBare(specifier) {
+  if (/^(\.{1,2}(\/|\\|$)|\/|\\)/.test(specifier) || /^[a-z][a-z0-9+.-]*:/i.test(specifier)) return false
+  return !module.isBuiltin(specifier)
+}
+function bareImport(specifier, parent) {
+  const where = path.relative(process.cwd(), parent) || parent
+  const name = specifier.startsWith('#') ? null : parseName(specifier)
+  const err = new Error(
+    name
+      ? `${where} imports "${specifier}" from a node_modules folder, and node-x scripts don't use those. Import it as "npm:${name}@<version>" so it's pinned and installed for this script.`
+      : `${where} imports "${specifier}", which needs a package.json, and node-x scripts don't use one. Import the file by its path instead.`
+  )
+  err.code = 'NODE_X_BARE_IMPORT'
+  return err
+}
+function parseName(specifier) {
+  const parts = specifier.split('/')
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
+}
+
 /** Throws unless `parent` (a file URL or path) is the entry script. */
 function checkParent(specifier, parent) {
   if (!entry || !parent) return
@@ -172,7 +238,7 @@ function notPinned(specifier) {
  * These are usage errors, not crashes, so print them like the binary does,
  * without a stack. Throwing (not exiting) lets watch mode keep watching.
  */
-const OUR_CODES = new Set(['NODE_X_NPM_OUTSIDE_ENTRY', 'NODE_X_NOT_PINNED', 'NODE_X_INSTALL_FAILED'])
+const OUR_CODES = new Set(['NODE_X_NPM_OUTSIDE_ENTRY', 'NODE_X_NOT_PINNED', 'NODE_X_INSTALL_FAILED', 'NODE_X_BARE_IMPORT'])
 let listening = false
 function listen() {
   if (listening) return
@@ -205,7 +271,13 @@ if (typeof module.registerHooks === 'function') {
   // Node 22.15+ / 23.5+: one sync hook covers import and require.
   module.registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (!isNpm(specifier)) return nextResolve(specifier, context)
+      if (!isNpm(specifier)) {
+        const parent = localFile(context.parentURL)
+        if (parent && isBare(specifier)) fail(bareImport(specifier, parent))
+        const r = nextResolve(specifier, context)
+        const format = formatOf(r.url)
+        return format ? { ...r, format } : r
+      }
       try {
         checkParent(specifier, context.parentURL)
       } catch (e) {
@@ -233,8 +305,24 @@ if (typeof module.registerHooks === 'function') {
     ${strip.toString()}
     ${notPinned.toString()}
     ${checkParent.toString()}
+    import module from 'node:module'
+    const SCRIPT_EXT = ${SCRIPT_EXT.toString()}
+    const ESM_SYNTAX = ${ESM_SYNTAX.toString()}
+    ${localFile.toString()}
+    const formats = new Map()
+    ${formatOf.toString()}
+    ${detectFormat.toString()}
+    ${isBare.toString()}
+    ${parseName.toString()}
+    ${bareImport.toString()}
     export async function resolve(specifier, context, nextResolve) {
-      if (!specifier.startsWith('npm:')) return nextResolve(specifier, context)
+      if (!specifier.startsWith('npm:')) {
+        const parent = localFile(context.parentURL)
+        if (parent && isBare(specifier)) throw bareImport(specifier, parent)
+        const r = await nextResolve(specifier, context)
+        const format = formatOf(r.url)
+        return format ? { ...r, format } : r
+      }
       checkParent(specifier, context.parentURL)
       if (!depsURL) throw notPinned(specifier)
       return nextResolve(strip(specifier), { ...context, parentURL: depsURL })
@@ -255,6 +343,8 @@ if (typeof module.registerHooks === 'function') {
       if (!deps) fail(notPinned(request))
       return original.call(this, strip(request), fakeParent, isMain, options)
     }
+    const from = parent?.filename && localFile(pathToFileURL(parent.filename).href)
+    if (from && isBare(request)) fail(bareImport(request, from))
     return original.call(this, request, parent, isMain, options)
   }
 }

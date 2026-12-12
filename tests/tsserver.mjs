@@ -209,5 +209,36 @@ if (process.env.NODE_X_BIN) {
   check(codes.includes(1484), 'strip.ts: a type imported without `type` is flagged (verbatimModuleSyntax)')
 }
 
+// node-x scripts don't load packages from a node_modules folder nearby, and
+// Node wants a helper's exact file name. Both are errors in the editor.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-near-'))
+  fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"near"}\n')
+  fs.mkdirSync(path.join(dir, 'node_modules', 'chalk'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'node_modules', 'chalk', 'package.json'), '{"name":"chalk","types":"index.d.ts"}\n')
+  fs.writeFileSync(path.join(dir, 'node_modules', 'chalk', 'index.d.ts'), 'export default function blue(s: string): string\n')
+  const major = process.versions.node.split('.')[0]
+  const entry = path.join(dir, 'hello.ts')
+  const helper = path.join(dir, 'some-dep.ts')
+  const loose = path.join(dir, 'loose.ts')
+  fs.writeFileSync(
+    entry,
+    `#!/usr/bin/env -S node-x --node=${major}\nimport chalk from 'chalk'\nimport { ayo } from './some-dep'\nimport { join } from 'node:path'\nconsole.log(chalk(ayo()), join('a'))\n`
+  )
+  fs.writeFileSync(helper, "import chalk from 'chalk'\nexport const ayo = (): string => chalk('hi')\n")
+  fs.writeFileSync(loose, "import chalk from 'chalk'\nexport const x: string = chalk('hi')\n")
+  for (const f of [entry, helper, loose]) await request('open', { file: f })
+  let diags = await waitForDiags(entry, (b) => !b.some((d) => d.code === 2307), process.env.NODE_X_BIN ? 60000 : 0)
+  const bare = diags.filter((d) => d.code === 9102)
+  check(bare.length === 1 && bare[0].text.includes('"npm:chalk@<version>"'), 'hello.ts: chalk from node_modules nearby is flagged' + describe(diags))
+  const ext = diags.filter((d) => d.code === 9103)
+  check(ext.length === 1 && ext[0].text.includes('"./some-dep.ts"'), 'hello.ts: "./some-dep" asks for "./some-dep.ts"' + describe(diags))
+  if (process.env.NODE_X_BIN) check(!diags.some((d) => d.code === 2307), 'hello.ts: node:path still typed, no "Cannot find module"' + describe(diags))
+  diags = (await request('semanticDiagnosticsSync', { file: helper })).body
+  check(diags.some((d) => d.code === 9102), 'some-dep.ts: a helper gets the same check' + describe(diags))
+  diags = (await request('semanticDiagnosticsSync', { file: loose })).body
+  check(diags.length === 0, 'loose.ts: a file node-x never runs keeps its node_modules' + describe(diags))
+}
+
 server.kill()
 process.exit(failed ? 1 : 0)
