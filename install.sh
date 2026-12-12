@@ -3,15 +3,16 @@
 #
 #   curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
 #
-# Downloads the node-x binary for this machine into ~/.local/bin, checks its
-# sha256, then runs `node-x setup vscode` so VS Code (and Cursor, VSCodium,
-# Insiders, Windsurf, whichever you have) uses the node-x TypeScript server.
+# Downloads the node-x binary for this machine into ~/.local/bin and checks its
+# sha256. Then it asks whether to set up VS Code (and Cursor, VSCodium,
+# Insiders, Windsurf, whichever you have) for node-x scripts, see
+# https://github.com/glebbash/node-x#editor-setup
 #
 # Env knobs:
 #   NODE_X_VERSION=v0.1.0   a specific release (default: latest)
 #   NODE_X_BIN_DIR=...      where the binary goes (default: ~/.local/bin)
-#   NODE_X_NO_VSCODE=1      skip the editor setup
-#   GITHUB_TOKEN / GH_TOKEN token for a private repo (or a logged-in `gh`)
+#   NODE_X_EDITOR=yes|no    answer the editor question up front. Without a
+#                           terminal to ask in, the default is no.
 set -euo pipefail
 
 REPO="${NODE_X_REPO:-glebbash/node-x}"
@@ -42,39 +43,15 @@ trap 'rm -rf "$tmp"' EXIT
 
 if [ "$VERSION" = "latest" ]; then
   public="https://github.com/$REPO/releases/latest/download"
-  api="https://api.github.com/repos/$REPO/releases/latest"
 else
   public="https://github.com/$REPO/releases/download/$VERSION"
-  api="https://api.github.com/repos/$REPO/releases/tags/$VERSION"
 fi
 
 # For testing against a local mirror of the release files.
 [ -n "${NODE_X_BASE_URL:-}" ] && public="$NODE_X_BASE_URL"
 
-token=""
-release_json=""
 fetch() { # fetch <asset name> <output file>
-  if [ -z "$token" ] && curl -fsSL "$public/$1" -o "$2" 2>/dev/null; then
-    return 0
-  fi
-  # Private repo (or rate limits): go through the API with a token.
-  if [ -z "$token" ]; then
-    token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-    if [ -z "$token" ] && command -v gh >/dev/null 2>&1; then
-      token="$(gh auth token 2>/dev/null || true)"
-    fi
-    [ -n "$token" ] || die "couldn't download $1. If $REPO is private, set GITHUB_TOKEN or log in with gh."
-  fi
-  if [ -z "$release_json" ]; then
-    release_json="$(curl -fsSL -H "Authorization: Bearer $token" -H "Accept: application/vnd.github+json" "$api")" ||
-      die "couldn't read the $VERSION release of $REPO"
-  fi
-  local url
-  url="$(printf '%s' "$release_json" | tr -d '\n' | awk '{ gsub(/}, *\{/, "}\n{"); print }' | grep "\"name\": *\"$1\"" |
-    grep -o '"url": *"https://api.github.com/repos/[^"]*/releases/assets/[0-9]*"' | head -n 1 |
-    sed 's/.*"\(https[^"]*\)"/\1/')" || true
-  [ -n "$url" ] || die "the $VERSION release has no $1"
-  curl -fsSL -H "Authorization: Bearer $token" -H "Accept: application/octet-stream" "$url" -o "$2"
+  curl -fsSL "$public/$1" -o "$2" || die "couldn't download $public/$1"
 }
 
 say "downloading $asset ($VERSION)"
@@ -95,9 +72,34 @@ chmod +x "$tmp/$asset"
 mv -f "$tmp/$asset" "$BIN_DIR/node-x$ext"
 say "installed $("$BIN_DIR/node-x$ext" --version) to $BIN_DIR/node-x$ext"
 
-if [ "${NODE_X_NO_VSCODE:-}" != "1" ]; then
-  "$BIN_DIR/node-x$ext" setup vscode || say "editor setup failed, you can rerun it with: node-x setup vscode"
+# The editor setup changes your editor's user settings, so it asks first.
+docs="https://github.com/$REPO#editor-setup"
+answer="${NODE_X_EDITOR:-}"
+[ "${NODE_X_NO_VSCODE:-}" = "1" ] && answer="no"
+plan="$("$BIN_DIR/node-x$ext" setup vscode --dry-run 2>&1 || true)"
+if [ -z "$answer" ] && ! printf '%s' "$plan" | grep -q "would update"; then
+  # Nothing to change: no editor found, or it's already set up.
+  printf '%s\n' "$plan" >&2
+  answer="no"
 fi
+if [ -z "$answer" ]; then
+  say "set up your editor for node-x scripts? It sets typescript.tsdk in your user settings"
+  say "so the editor's own TypeScript loads the node-x plugin. What it does: $docs"
+  printf '%s\n' "$plan" | sed 's/^/  /' >&2
+  if (exec </dev/tty) 2>/dev/null; then
+    printf 'node-x: set it up? [Y/n] ' >&2
+    read -r reply </dev/tty || reply="n"
+    case "$reply" in [nN]*) answer="no" ;; *) answer="yes" ;; esac
+  else
+    say "no terminal to ask in, skipping it"
+    answer="no"
+  fi
+fi
+case "$answer" in
+  y | yes | 1 | true)
+    "$BIN_DIR/node-x$ext" setup vscode || say "editor setup failed" ;;
+esac
+say "editor setup: turn it on with \`node-x setup vscode\`, off with \`node-x setup vscode --remove\` ($docs)"
 
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
