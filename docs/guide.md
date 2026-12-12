@@ -12,7 +12,7 @@ node-x check .                 # typecheck every node-x script in a folder
 node-x versions chalk          # list a package's versions, latest first
 node-x node install 24         # get a Node 24 for scripts that ask for it
 node-x node list               # the Node installs node-x can see
-node-x setup vscode            # redo the editor setup (--remove undoes it)
+node-x setup vscode            # turn on the editor setup (--remove turns it off)
 node-x clean                   # delete installed packages
 ```
 
@@ -33,7 +33,7 @@ The [kitchen sink](../examples/kitchen-sink.mjs) has every style, including `req
 
 ![types in VS Code](vscode.gif)
 
-The installer points your editor's `typescript.tsdk` setting at a small wrapper. The wrapper loads the editor's own TypeScript and adds one plugin, so everything else stays stock. The plugin only touches files with a node-x shebang, so the rest of a project keeps its own settings. It needs TypeScript 5.0 or newer, and flagging `enum` needs 5.8. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
+If you said yes during install (or ran `node-x setup vscode` later), your editor's user-level `typescript.tsdk` setting points at a small wrapper, see [Editor setup](../README.md#editor-setup). The wrapper loads the editor's own TypeScript and adds one plugin, so everything else stays stock. The plugin only touches files with a node-x shebang, so the rest of a project keeps its own settings. It needs TypeScript 5.0 or newer, and flagging `enum` needs 5.8. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
 
 You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached.
 
@@ -70,7 +70,7 @@ It always uses the newest TypeScript release, 7.x today, which node-x installs i
 - **An exact version is required:** `npm:ms@2.1.3`, not `npm:ms`, `npm:ms@latest` or `npm:ms@^2`. One version per package per script.
 - **The import has to be a plain string.** `` `npm:${name}` `` won't get installed.
 - **TypeScript needs Node 22.6 or newer** and runs on Node's own type stripping, so no `enum` or `namespace`, and type imports need `import type`.
-- **A repo that picks its own TypeScript version in the editor** ("Use Workspace Version") wins there, so scripts in that repo don't get types.
+- **A project that picks its own TypeScript in the editor** (its own `typescript.tsdk`, or "Use Workspace Version") skips the wrapper, so node-x scripts inside that project don't get `npm:` types there. Everything else in the project keeps working as usual, and `node-x check` still works.
 - **The editor needs TypeScript 5.0 or newer.** On an older one, node-x scripts get a warning and `npm:` imports stay unresolved. TypeScript 7 can't load plugins yet, so in a window running 7 node-x scripts don't get their types.
 
 ## How a run works
