@@ -33,11 +33,11 @@ The package versions are in the imports and the Node version is in the shebang, 
 curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
 ```
 
-Linux, macOS and WSL. It also sets up VS Code, Cursor, VSCodium and Windsurf. Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
+Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
 
 ## What it actually is
 
-There's no new runtime here. Everything node-x does was already possible with plain Node and plain TypeScript. It does the setup for you, per file, so you never see it.
+Everything node-x does was already possible with plain Node and plain TypeScript. It does the setup for you, per file, so you never see it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.png">
@@ -47,6 +47,26 @@ There's no new runtime here. Everything node-x does was already possible with pl
 - **A small binary**, about 2 MB, with nothing else to install. It reads the shebang and the imports, picks a Node, installs the pinned packages with that Node's own npm into the cache, then starts `node` with a resolver hook.
 - **A resolver hook**, loaded with `node --import`. It points `npm:chalk@6.0.1` at the cached copy. The rest is stock Node, including its built-in TypeScript support.
 - **A TypeScript server wrapper** for your editor. It loads the editor's own TypeScript with one plugin added, which points `npm:` imports at the same cache and gives the file Node's types. `node-x check` typechecks scripts from the command line with the newest TypeScript.
+
+### Not a new runtime
+
+Deno and Bun are their own runtimes with their own APIs. node-x isn't one. Your script runs on plain `node` with one `--import` hook, installs come from that Node's own npm with your `~/.npmrc`, and everything Node does works the same. If a script outgrows node-x, give it a `package.json` and run it with `node`.
+
+### Why not a global npm package?
+
+node-x has to run before there's a Node to run it with: it reads `--node=24` from the shebang and picks or downloads that Node. An `npm i -g` lives inside one Node install, so it disappears when nvm or fnm switches versions, and the `#!/usr/bin/env -S node-x` shebang would stop working. A standalone binary stays on your `PATH` whatever Node is active, and it doesn't start a Node of its own before starting your script.
+
+## Editor setup
+
+The installer asks before touching your editor, and you can change your mind any time:
+
+```sh
+node-x setup vscode            # turn it on
+node-x setup vscode --remove   # turn it off
+node-x setup vscode --dry-run  # show what it would change
+```
+
+It sets one thing: `typescript.tsdk` in your user settings for VS Code, Cursor, VSCodium and Windsurf, whichever you have, after backing up `settings.json` next to it. That points the editor at a small wrapper in node-x's data folder. The wrapper starts the editor's own TypeScript with the node-x plugin added. The plugin only touches files with a node-x shebang, so other files and projects behave exactly as before. A project that picks its own TypeScript wins inside that project.
 
 ## Is it for you?
 
@@ -58,3 +78,7 @@ No, once you have several files that each need their own packages, a library you
 
 - [Guide](docs/guide.md): commands, the editor side, picking a Node version, limitations and development
 - [Examples](examples): [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts)
+
+## License
+
+[MIT](LICENSE)
