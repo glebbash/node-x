@@ -7,11 +7,12 @@
 import module from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import { inspect } from 'node:util'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+
+// Only watch mode and error reports need these. Loading them up front cost
+// about 10ms on every run.
+const builtin = createRequire(import.meta.url)
 
 const env = process.env
 const entryArg = process.argv[1]
@@ -76,7 +77,7 @@ function scanPins(text) {
 
 function pinsHash(pins) {
   const lines = [...pins].map(([n, s]) => `${n}@${s}`).sort()
-  const h = crypto.createHash('sha256')
+  const h = builtin('node:crypto').createHash('sha256')
   h.update('node-x-deps-v1\n')
   for (const l of lines) h.update(l + '\n')
   return h.digest('hex').slice(0, 16)
@@ -104,7 +105,7 @@ if (env.NODE_X_WATCH && entry && env.NODE_X_DEPS_ROOT) {
         // Don't stop here on failure: the script has to load so Node keeps
         // watching it, and its npm: imports report the failure instead.
         try {
-          execFileSync(env.NODE_X_BIN || 'node-x', ['cache', '--no-types', '--quiet', '--scripts', entry], {
+          builtin('node:child_process').execFileSync(env.NODE_X_BIN || 'node-x', ['cache', '--no-types', '--quiet', '--scripts', entry], {
             stdio: ['ignore', 'inherit', 'inherit'],
           })
         } catch {
@@ -184,7 +185,7 @@ function listen() {
     }
     // Not ours. If nobody else handles it, crash the way Node would.
     if (process.listenerCount('uncaughtException') > 1) return
-    process.stderr.write(`${inspect(e)}\n\nNode.js ${process.version}\n`)
+    process.stderr.write(`${builtin('node:util').inspect(e)}\n\nNode.js ${process.version}\n`)
     process.exit(1)
   }
   process.on('uncaughtException', onError)
