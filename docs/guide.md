@@ -8,6 +8,7 @@ The [README](../README.md) has the pitch. This page has the details.
 ./script.ts                    # or: node-x ./script.ts
 node-x --watch ./script.ts     # rerun on save, new imports get installed
 node-x cache ./script.ts       # install ahead of time
+node-x check .                 # typecheck every node-x script in a folder
 node-x versions chalk          # list a package's versions, latest first
 node-x node install 24         # get a Node 24 for scripts that ask for it
 node-x node list               # the Node installs node-x can see
@@ -32,7 +33,7 @@ The [kitchen sink](../examples/kitchen-sink.mjs) has every style, including `req
 
 ![types in VS Code](vscode.gif)
 
-The installer points your editor's `typescript.tsdk` setting at a small wrapper. The wrapper loads the editor's own TypeScript and adds one plugin, so everything else stays stock. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
+The installer points your editor's `typescript.tsdk` setting at a small wrapper. The wrapper loads the editor's own TypeScript and adds one plugin, so everything else stays stock. The plugin only touches files with a node-x shebang, so the rest of a project keeps its own settings. It needs TypeScript 5.0 or newer, and flagging `enum` needs 5.8. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
 
 You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached.
 
@@ -48,6 +49,19 @@ Put `--node=<version>` in the shebang, like `--node=24`. node-x uses your `node`
 
 Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
 
+## Checking scripts
+
+`node-x check` typechecks scripts from the command line, so a CI job can catch what the editor would show:
+
+```sh
+node-x check .                 # every file with a node-x shebang under here
+node-x check scripts/*.ts      # just these files
+```
+
+A folder gets scanned for files with a node-x shebang, skipping `node_modules` and hidden folders. Files without one are skipped. It installs whatever the scripts need first, runs `tsc`, and exits with 1 if there are errors.
+
+It always uses the newest TypeScript release, 7.x today, which node-x installs into its cache and looks up again at most once a day. Each script gets a `tsconfig.json` in the cache with the editor's settings and a `paths` entry for every `npm:` import, so you can open it to see exactly what was checked. The editor plugin adds a few checks of its own that `tsc` doesn't know about, like a missing `.ts` extension or an `npm:` import in a helper file.
+
 ## Limitations
 
 - **`npm:` imports only work in the script you run.** Helper files it imports can use relative imports and Node built-ins, but not `npm:`. If you need that, it's a project now, so give it a `package.json`.
@@ -57,6 +71,7 @@ Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
 - **The import has to be a plain string.** `` `npm:${name}` `` won't get installed.
 - **TypeScript needs Node 22.6 or newer** and runs on Node's own type stripping, so no `enum` or `namespace`, and type imports need `import type`.
 - **A repo that picks its own TypeScript version in the editor** ("Use Workspace Version") wins there, so scripts in that repo don't get types.
+- **The editor needs TypeScript 5.0 or newer.** On an older one, node-x scripts get a warning and `npm:` imports stay unresolved. TypeScript 7 can't load plugins yet, so in a window running 7 node-x scripts don't get their types.
 
 ## How a run works
 
@@ -65,7 +80,7 @@ Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
 3. It installs the pins with that Node's own npm into a hidden project in the cache, so `~/.npmrc`, registries and auth work the way they always do. Scripts with the same set of pins share it.
 4. It starts `node --import <hook> script.ts`. The hook maps `npm:name@version/sub/path` to that hidden project and leaves everything else to Node.
 
-The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages.
+The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. It holds the packages, Node builds, Node's types and what `node-x check` uses. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages and TypeScript.
 
 ## Development
 

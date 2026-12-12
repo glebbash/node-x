@@ -55,6 +55,12 @@ function request(command, args) {
   })
 }
 
+// Older tsservers don't answer "open", so don't wait for it. Requests are
+// handled in order, so the next one sees the file open.
+function notify(command, args) {
+  server.stdin.write(JSON.stringify({ seq: ++seq, type: 'request', command, arguments: args }) + '\n')
+}
+
 let failed = 0
 const check = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)
@@ -74,7 +80,7 @@ fs.writeFileSync(plain, 'import chalk from "npm:chalk@5.4.1"\nconsole.log(chalk)
 for (const s of [...scripts, plain]) {
   const file = path.resolve(s)
   const text = fs.readFileSync(file, 'utf8')
-  await request('open', { file })
+  notify('open', { file })
   const diag = await request('semanticDiagnosticsSync', { file })
   const msgs = diag.body.map((d) => `${d.code}: ${d.text}`)
   if (file === plain) {
@@ -95,7 +101,7 @@ const typed = scripts.map((s) => path.resolve(s)).find((f) => fs.readFileSync(f,
 if (typed) {
   const bad = path.join(path.dirname(plain), 'bad.ts')
   fs.writeFileSync(bad, fs.readFileSync(typed, 'utf8') + '\nconst wrong: number = Query.parse({}).name\n')
-  await request('open', { file: bad })
+  notify('open', { file: bad })
   const diag = await request('semanticDiagnosticsSync', { file: bad })
   check(diag.body.some((d) => d.code === 2322), 'zod types are real: string into number is an error')
 }
@@ -124,7 +130,7 @@ if (process.env.NODE_X_BIN) {
   const depsOf = (text) => path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(text)))
   fs.rmSync(depsOf(src), { recursive: true, force: true })
   fs.rmSync(path.join(cacheRoot, 'types', 'for-' + plugin.nodeKey(major)), { force: true })
-  await request('open', { file })
+  notify('open', { file })
   let diags = (await request('semanticDiagnosticsSync', { file })).body
   check(diags.some((d) => d.code === 2307), 'editor.ts: npm: import unresolved right after opening')
   diags = await waitForDiags(file, (b) => b.length === 0)
@@ -133,7 +139,7 @@ if (process.env.NODE_X_BIN) {
   const next = src.replace('ms@2.1.1', 'ms@2.1.2')
   fs.rmSync(depsOf(next), { recursive: true, force: true })
   const at = posOf(src, '2.1.1')
-  await request('change', { file, line: at.line, offset: at.offset, endLine: at.line, endOffset: at.offset + 5, insertString: '2.1.2' })
+  notify('change', { file, line: at.line, offset: at.offset, endLine: at.line, endOffset: at.offset + 5, insertString: '2.1.2' })
   diags = await waitForDiags(file, (b) => b.length === 0)
   check(fs.existsSync(path.join(depsOf(next), '.node-x-ok')), 'editor.ts: the new version got cached in the background')
   check(diags.length === 0, 'editor.ts: still no errors after changing the version' + describe(diags))
@@ -149,7 +155,7 @@ if (process.env.NODE_X_BIN) {
   const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
   const cacheRoot = plugin.cacheRoot(JSON.parse(fs.readFileSync(path.resolve(tsdkLib, '..', 'config.json'), 'utf8')))
   fs.rmSync(path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(src))), { recursive: true, force: true })
-  await request('open', { file: late })
+  notify('open', { file: late })
   let diag = await request('semanticDiagnosticsSync', { file: late })
   check(diag.body.some((d) => d.code === 2307), 'late.ts: unresolved before node-x cache')
   const { execFileSync } = await import('node:child_process')
@@ -169,7 +175,7 @@ if (process.env.NODE_X_BIN) {
   const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
   const cacheRoot = plugin.cacheRoot(JSON.parse(fs.readFileSync(path.resolve(tsdkLib, '..', 'config.json'), 'utf8')))
   fs.rmSync(path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(src))), { recursive: true, force: true })
-  await request('open', { file: run })
+  notify('open', { file: run })
   let diag = await request('semanticDiagnosticsSync', { file: run })
   check(diag.body.some((d) => d.code === 2307), 'late-run.ts: unresolved before the first run')
   const { execFileSync } = await import('node:child_process')
@@ -186,8 +192,8 @@ if (process.env.NODE_X_BIN) {
   const helper = path.join(dir, 'helper.ts')
   fs.writeFileSync(entry, '#!/usr/bin/env -S node-x\nimport { hi } from "./helper.ts"\nconsole.log(hi)\n')
   fs.writeFileSync(helper, 'import ms from "npm:ms@2.1.1"\nexport const hi: number = ms("1h")\n')
-  await request('open', { file: entry })
-  await request('open', { file: helper })
+  notify('open', { file: entry })
+  notify('open', { file: helper })
   const diag = await request('semanticDiagnosticsSync', { file: helper })
   const ours = diag.body.filter((d) => d.code === 9100)
   check(ours.length === 1 && /only work in the script you run \(main\.ts\)/.test(ours[0].text), 'helper.ts: npm: import flagged by node-x')
@@ -203,9 +209,11 @@ if (process.env.NODE_X_BIN) {
     file,
     '#!/usr/bin/env -S node-x\nenum Color { Red }\nimport { Shape } from "./shape.ts"\nconst s: Shape = { a: Color.Red }\nconsole.log(s)\n'
   )
-  await request('open', { file })
+  notify('open', { file })
   const codes = (await request('semanticDiagnosticsSync', { file })).body.map((d) => d.code)
-  check(codes.includes(1294), 'strip.ts: enum is flagged (erasableSyntaxOnly)')
+  // erasableSyntaxOnly is TypeScript 5.8+.
+  const [maj, min] = (await request('status', {})).body.version.split('.').map(Number)
+  if (maj > 5 || (maj === 5 && min >= 8)) check(codes.includes(1294), 'strip.ts: enum is flagged (erasableSyntaxOnly)')
   check(codes.includes(1484), 'strip.ts: a type imported without `type` is flagged (verbatimModuleSyntax)')
 }
 
@@ -227,7 +235,7 @@ if (process.env.NODE_X_BIN) {
   )
   fs.writeFileSync(helper, "import chalk from 'chalk'\nexport const ayo = (): string => chalk('hi')\n")
   fs.writeFileSync(loose, "import chalk from 'chalk'\nexport const x: string = chalk('hi')\n")
-  for (const f of [entry, helper, loose]) await request('open', { file: f })
+  for (const f of [entry, helper, loose]) notify('open', { file: f })
   let diags = await waitForDiags(entry, (b) => !b.some((d) => d.code === 2307), process.env.NODE_X_BIN ? 60000 : 0)
   const bare = diags.filter((d) => d.code === 9102)
   check(bare.length === 1 && bare[0].text.includes('"npm:chalk@<version>"'), 'hello.ts: chalk from node_modules nearby is flagged' + describe(diags))
@@ -238,6 +246,12 @@ if (process.env.NODE_X_BIN) {
   check(diags.some((d) => d.code === 9102), 'some-dep.ts: a helper gets the same check' + describe(diags))
   diags = (await request('semanticDiagnosticsSync', { file: loose })).body
   check(diags.length === 0, 'loose.ts: a file node-x never runs keeps its node_modules' + describe(diags))
+}
+
+// The editor runs whatever TypeScript it already has.
+if (process.env.NODE_X_EXPECT_TS) {
+  const running = (await request('status', {})).body.version
+  check(running === process.env.NODE_X_EXPECT_TS, `the server runs TypeScript ${process.env.NODE_X_EXPECT_TS} (got ${running})`)
 }
 
 server.kill()

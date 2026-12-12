@@ -273,7 +273,7 @@ pub fn ensure_types(
 }
 
 /// Installs `deps` into a fresh `dir` next to it, then moves it in place.
-fn install_into(
+pub fn install_into(
     dir: &Path,
     name: &str,
     deps: &[(String, String)],

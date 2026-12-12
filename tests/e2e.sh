@@ -105,9 +105,35 @@ grep -q '"npm:chalk@<version>"' <<<"$err"
 echo "== cache + tsserver plugin"
 "$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 tsdk="$("$bin" tsdk)"
+# The plugin runs on whatever TypeScript the editor has: the newest, the
+# newest 5.x, and the oldest it supports (5.0).
+mkdir -p "$work/ts6" && (cd "$work/ts6" && npm init -y >/dev/null && npm i typescript@6 --no-audit --no-fund --loglevel=error)
 (cd "$work" && npm init -y >/dev/null && npm i typescript@5 --no-audit --no-fund --loglevel=error)
-NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" \
-  node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
+mkdir -p "$work/ts50" && (cd "$work/ts50" && npm init -y >/dev/null && npm i typescript@5.0 --no-audit --no-fund --loglevel=error)
+for ts in "$work/ts6/node_modules/typescript" "$work/node_modules/typescript" "$work/ts50/node_modules/typescript"; do
+  v="$(node -p "require('$ts/package.json').version")"
+  echo "-- TypeScript $v"
+  NODE_X_BIN="$bin" NODE_X_TSSERVER="$ts/lib/tsserver.js" NODE_X_EXPECT_TS="$v" \
+    node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
+done
+
+echo "== check"
+"$bin" check "$here/examples"
+mkdir -p "$work/check/sub"
+printf "export const n = (): number => 1\n" > "$work/check/sub/helper.ts"
+printf "#!/usr/bin/env -S node-x\nimport { n } from './sub/helper.ts'\nconst x: number = n()\nconsole.log(x)\n" > "$work/check/good.ts"
+printf "const ignored: number = 'not a node-x script'\n" > "$work/check/plain.ts"
+"$bin" check "$work/check"
+printf "#!/usr/bin/env -S node-x\nimport x from 'lodash'\nimport ms from 'npm:ms@2.1.3'\nconst s: string = n()\nconst t: number = ms('1s')\nconst u: number = ms(5)\nenum E { A }\nconsole.log(x, s, t, u, E)\nimport { n } from './sub/helper.ts'\n" > "$work/check/bad.ts"
+set +e; out="$("$bin" check "$work/check" 2>&1)"; code=$?; set -e
+echo "$out"
+[ "$code" = 1 ]
+# a number into a string, ms(5) returning a string, enum, lodash from nowhere
+for c in "bad.ts(4,7): error TS2322" "bad.ts(6,7): error TS2322" TS1294 "Cannot find module 'lodash'"; do grep -qF "$c" <<<"$out"; done
+! grep -q "bad.ts(5" <<<"$out"
+grep -qE 'TypeScript [0-9]+\.' <<<"$out"
+! grep -q plain.ts <<<"$out"
+ls "$NODE_X_CACHE_DIR"/check/*/tsconfig.json >/dev/null
 
 echo "== version suggestions"
 "$bin" versions ms | tee "$work/versions.out" | head -3

@@ -35,3 +35,4 @@ jobs:
           target/debug/node-x.exe examples/kitchen-sink.mjs win | tee out.txt
           grep -q 'args: win' out.txt
           target/debug/node-x.exe cache examples/server.ts
+          target/debug/node-x.exe check examples

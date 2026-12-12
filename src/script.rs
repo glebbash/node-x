@@ -19,10 +19,14 @@ pub struct Shebang {
 }
 
 /// Is the first line a node-x shebang (`#!/usr/bin/env -S node-x ...`)?
-/// The TS plugin has the same check; this one keeps the tests honest.
-#[cfg(test)]
-pub fn is_node_x_shebang(first_line: &str) -> bool {
+/// The TS plugin has the same check.
+pub fn is_node_x_line(first_line: &str) -> bool {
     first_line.starts_with("#!") && shebang_tokens(first_line).is_some()
+}
+
+#[cfg(test)]
+fn is_node_x_shebang(first_line: &str) -> bool {
+    is_node_x_line(first_line)
 }
 
 fn shebang_tokens(first_line: &str) -> Option<Vec<&str>> {

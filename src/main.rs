@@ -1,9 +1,11 @@
+mod check;
 mod download;
 mod install;
 mod jsonc;
 mod node;
 mod paths;
 mod script;
+mod typescript;
 mod versions;
 mod vscode;
 
@@ -22,6 +24,7 @@ node-x: run single-file Node scripts with pinned npm imports
 
 usage:
   node-x [--node=<range>] [node flags] <script.js|ts> [args...]
+  node-x check [<file|dir>...]                      typecheck scripts with the latest TypeScript (a folder: every file with a node-x shebang)
   node-x --watch <script>                           rerun on save (new npm: imports get installed)
   node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
                                                     (install scripts wait for the first run)
@@ -30,7 +33,7 @@ usage:
   node-x versions [--all] <package>                 list a package's versions, latest first
   node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
   node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
-  node-x clean                                      delete installed deps
+  node-x clean                                      delete installed deps and TypeScript
   node-x --version
 
 in a script:
@@ -66,6 +69,7 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("cache") => cmd_cache(&args[1..]),
+        Some("check") => check::cmd(&args[1..]),
         Some("prefetch") => cmd_prefetch(&args[1..]),
         Some("node") => cmd_node(&args[1..]),
         Some("versions") => versions::cmd(&args[1..]),
@@ -78,7 +82,12 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("clean") => {
-            for d in [paths::cache_root().join("deps"), paths::types_dir()] {
+            for d in [
+                paths::cache_root().join("deps"),
+                paths::types_dir(),
+                paths::cache_root().join("typescript"),
+                paths::cache_root().join("check"),
+            ] {
                 if d.exists() {
                     fs::remove_dir_all(&d).map_err(|e| format!("removing {}: {e}", d.display()))?;
                 }
