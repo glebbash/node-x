@@ -12,7 +12,8 @@
 #!/usr/bin/env -S node-x --node=24
 import chalk from 'npm:chalk@6.0.1';
 
-console.log('Hello', chalk.green(process.argv[2] ?? 'World'));
+const name = process.argv[2] ?? 'World';
+console.log('Hello', chalk.green(name));
 ```
 
 ```console
