@@ -46,7 +46,7 @@ There's no new runtime here. Everything node-x does was already possible with pl
 
 - **A small binary**, about 2 MB, with nothing else to install. It reads the shebang and the imports, picks a Node, installs the pinned packages with that Node's own npm into the cache, then starts `node` with a resolver hook.
 - **A resolver hook**, loaded with `node --import`. It points `npm:chalk@6.0.1` at the cached copy. The rest is stock Node, including its built-in TypeScript support.
-- **A TypeScript server wrapper** for your editor. It loads the editor's own TypeScript with one plugin added, which points `npm:` imports at the same cache and gives the file Node's types. `node-x check` runs the same checks from the command line.
+- **A TypeScript server wrapper** for your editor. It loads the editor's own TypeScript with one plugin added, which points `npm:` imports at the same cache and gives the file Node's types. `node-x check` typechecks scripts from the command line with the newest TypeScript.
 
 ## Is it for you?
 

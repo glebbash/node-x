@@ -248,25 +248,10 @@ if (process.env.NODE_X_BIN) {
   check(diags.length === 0, 'loose.ts: a file node-x never runs keeps its node_modules' + describe(diags))
 }
 
-// The editor keeps the window's TypeScript: a script that pins another major
-// gets a soft note, one on the same major doesn't.
-{
-  const status = await request('status', {})
-  const running = status.body && status.body.version
-  if (process.env.NODE_X_EXPECT_TS)
-    check(running === process.env.NODE_X_EXPECT_TS, `the server runs TypeScript ${process.env.NODE_X_EXPECT_TS} (got ${running})`)
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-pin-'))
-  const other = path.join(dir, 'other.ts')
-  const same = path.join(dir, 'same.ts')
-  fs.writeFileSync(other, '#!/usr/bin/env -S node-x --ts=4\nconsole.log(1)\n')
-  fs.writeFileSync(same, `#!/usr/bin/env -S node-x --ts=${running.split('.')[0]}\nconsole.log(1)\n`)
-  for (const f of [other, same]) notify('open', { file: f })
-  let diags = (await request('suggestionDiagnosticsSync', { file: other })).body
-  check(diags.some((d) => d.code === 9104), 'other.ts: --ts=4 gets a note that the window runs another version' + describe(diags))
-  diags = (await request('semanticDiagnosticsSync', { file: other })).body
-  check(!diags.some((d) => d.code === 9104), 'other.ts: the note is not an error or warning' + describe(diags))
-  diags = (await request('suggestionDiagnosticsSync', { file: same })).body
-  check(!diags.some((d) => d.code === 9104), 'same.ts: a pin on the same major gets no note' + describe(diags))
+// The editor runs whatever TypeScript it already has.
+if (process.env.NODE_X_EXPECT_TS) {
+  const running = (await request('status', {})).body.version
+  check(running === process.env.NODE_X_EXPECT_TS, `the server runs TypeScript ${process.env.NODE_X_EXPECT_TS} (got ${running})`)
 }
 
 server.kill()

@@ -1,9 +1,6 @@
-//! Which TypeScript `node-x check` uses. The editor keeps its own.
-//!
-//! A script can pin one with `--ts=6` (newest 6.x), `--ts=6.0` or
-//! `--ts=6.0.3`. Without a pin it gets the newest release node-x can check
-//! with. node-x installs it into `<cache>/typescript/<version>` with the
-//! chosen Node's npm.
+//! The TypeScript `node-x check` runs: the newest release, installed into
+//! `<cache>/typescript/<version>` with the chosen Node's npm. The editor
+//! keeps its own.
 
 use crate::install;
 use crate::node::{parse_version, NodeInstall};
@@ -14,66 +11,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The newest TypeScript major with the JS API that `node-x check` drives.
-/// TypeScript 7 is the native compiler and has no stable API yet; bump this
-/// when it gets one.
-pub const API_MAX_MAJOR: u64 = 6;
-
-/// The oldest TypeScript the editor plugin and `node-x check` work with
-/// (`resolveModuleNameLiterals`, `moduleResolution: bundler`).
-pub const MIN_VERSION: (u64, u64) = (5, 0);
-
 /// How long a looked-up version list counts as fresh.
 const FRESH_MS: u64 = 24 * 60 * 60 * 1000;
 
 const READY: &str = ".node-x-ok";
-
-/// A `--ts` value: `6`, `6.0` or `6.0.3`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TsReq {
-    pub raw: String,
-    major: u64,
-    minor: Option<u64>,
-    patch: Option<u64>,
-}
-
-impl TsReq {
-    pub fn parse(raw: &str) -> Result<TsReq, String> {
-        let bad = || {
-            format!("--ts={raw} isn't a TypeScript version, use a major like --ts=6 or an exact one like --ts=6.0.3")
-        };
-        let parts: Vec<&str> = raw.trim_start_matches('v').split('.').collect();
-        if parts.is_empty() || parts.len() > 3 {
-            return Err(bad());
-        }
-        let num = |s: &str| s.parse::<u64>().map_err(|_| bad());
-        Ok(TsReq {
-            raw: raw.to_string(),
-            major: num(parts[0])?,
-            minor: parts.get(1).map(|s| num(s)).transpose()?,
-            patch: parts.get(2).map(|s| num(s)).transpose()?,
-        })
-    }
-
-    fn matches(&self, v: &Version) -> bool {
-        v.major == self.major
-            && self.minor.is_none_or(|m| v.minor == m)
-            && self.patch.is_none_or(|p| v.patch == p)
-    }
-
-    fn exact(&self) -> Option<Version> {
-        Some(Version::new(self.major, self.minor?, self.patch?))
-    }
-}
-
-/// What a script gets: no pin means the default.
-fn wanted(req: Option<&TsReq>, v: &Version) -> bool {
-    v.pre.is_empty()
-        && match req {
-            Some(r) => r.matches(v),
-            None => v.major <= API_MAX_MAJOR,
-        }
-}
 
 pub struct Ts {
     pub version: Version,
@@ -82,20 +23,15 @@ pub struct Ts {
 }
 
 impl Ts {
-    pub fn has_js_api(&self) -> bool {
-        self.dir.join("lib").join("typescript.js").is_file()
+    /// The `tsc` script, run with node. Every TypeScript has it, the native
+    /// one (7+) included, where it starts the binary for this platform.
+    pub fn tsc(&self) -> PathBuf {
+        self.dir.join("bin").join("tsc")
     }
 }
 
 fn root() -> PathBuf {
     paths::cache_root().join("typescript")
-}
-
-fn package_dir(v: &Version) -> PathBuf {
-    root()
-        .join(v.to_string())
-        .join("node_modules")
-        .join("typescript")
 }
 
 fn installed() -> Vec<Version> {
@@ -117,57 +53,43 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// The newest published TypeScript that fits. Looks the list up at most once
-/// a day; offline, falls back to what's installed.
-fn pick(req: Option<&TsReq>) -> Result<Version, String> {
-    if let Some(v) = req.and_then(TsReq::exact) {
-        return Ok(v);
-    }
-    let best = |list: &[String]| {
-        list.iter()
-            .filter_map(|s| parse_version(s))
-            .filter(|v| wanted(req, v))
-            .max()
-    };
+fn newest(list: &[String]) -> Option<Version> {
+    list.iter()
+        .filter_map(|s| parse_version(s))
+        .filter(|v| v.pre.is_empty())
+        .max()
+}
+
+/// The newest published TypeScript. Looks the list up at most once a day;
+/// offline, falls back to the newest one installed.
+fn pick() -> Result<Version, String> {
     let cached = versions::cached("typescript");
     if let Some((v, at)) = &cached {
         if now_ms().saturating_sub(*at) < FRESH_MS {
-            if let Some(b) = best(&v.versions) {
+            if let Some(b) = newest(&v.versions) {
                 return Ok(b);
             }
         }
     }
     let fetched = versions::fetch("typescript");
-    if let Ok(v) = &fetched {
-        if let Some(b) = best(&v.versions) {
-            return Ok(b);
-        }
-    }
-    if let Some(b) = cached.as_ref().and_then(|(v, _)| best(&v.versions)) {
+    if let Some(b) = fetched.as_ref().ok().and_then(|v| newest(&v.versions)) {
         return Ok(b);
     }
-    if let Some(b) = installed().into_iter().filter(|v| wanted(req, v)).max() {
+    if let Some(b) = installed().pop() {
         return Ok(b);
     }
-    let what = match req {
-        Some(r) => format!("TypeScript {}", r.raw),
-        None => format!("a TypeScript up to {API_MAX_MAJOR}.x"),
-    };
+    if let Some(b) = cached.as_ref().and_then(|(v, _)| newest(&v.versions)) {
+        return Ok(b);
+    }
     Err(match fetched {
-        Err(e) => format!("couldn't look up {what} ({e}), and none is installed"),
-        Ok(_) => format!("there's no published {what}"),
+        Err(e) => format!("couldn't look up TypeScript ({e}), and none is installed"),
+        Ok(_) => "the registry lists no TypeScript release".into(),
     })
 }
 
-/// The TypeScript a script with this `--ts` value (or none) uses, installed.
-pub fn ensure(req: Option<&TsReq>, node: &NodeInstall) -> Result<Ts, String> {
-    let version = pick(req)?;
-    if (version.major, version.minor) < MIN_VERSION {
-        return Err(format!(
-            "node-x needs TypeScript {}.{} or newer, not {version}",
-            MIN_VERSION.0, MIN_VERSION.1
-        ));
-    }
+/// The newest TypeScript, installed.
+pub fn ensure(node: &NodeInstall) -> Result<Ts, String> {
+    let version = pick()?;
     let dir = root().join(version.to_string());
     if !dir.join(READY).is_file() {
         eprintln!("node-x: installing TypeScript {version}");
@@ -181,36 +103,19 @@ pub fn ensure(req: Option<&TsReq>, node: &NodeInstall) -> Result<Ts, String> {
         )?;
     }
     Ok(Ts {
-        dir: package_dir(&version),
+        dir: dir.join("node_modules").join("typescript"),
         version,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn requests() {
-        let v = |s| Version::parse(s).unwrap();
-        let r = TsReq::parse("6").unwrap();
-        assert!(r.matches(&v("6.0.3")) && r.matches(&v("6.2.0")) && !r.matches(&v("5.9.3")));
-        let r = TsReq::parse("5.9").unwrap();
-        assert!(r.matches(&v("5.9.3")) && !r.matches(&v("5.8.2")));
-        let r = TsReq::parse("6.0.3").unwrap();
-        assert_eq!(r.exact(), Some(v("6.0.3")));
-        assert!(TsReq::parse("latest").is_err());
-        assert!(TsReq::parse("6.x").is_err());
-        assert!(TsReq::parse("1.2.3.4").is_err());
-    }
-
-    #[test]
-    fn default_stays_on_api_majors() {
-        let v = |s| Version::parse(s).unwrap();
-        assert!(wanted(None, &v("6.0.3")));
-        assert!(wanted(None, &v("5.9.3")));
-        assert!(!wanted(None, &v("7.0.2")));
-        assert!(!wanted(None, &v("6.1.0-beta")));
-        assert!(wanted(Some(&TsReq::parse("7").unwrap()), &v("7.0.2")));
+    fn newest_skips_prereleases() {
+        let list: Vec<String> = ["7.1.0-beta", "7.0.2", "6.0.3", "7.2.0-dev.1"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(super::newest(&list).unwrap().to_string(), "7.0.2");
     }
 }
