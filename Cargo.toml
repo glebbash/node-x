@@ -1,6 +1,6 @@
 [package]
 name = "node-x"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 description = "Run single-file Node.js scripts with pinned npm imports"
 repository = "https://github.com/glebbash/node-x"
