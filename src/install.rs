@@ -31,6 +31,10 @@ fn package_json(name: &str, deps: &[(String, String)]) -> String {
 }
 
 fn npm(node: &NodeInstall, dir: &Path, args: &[&str]) -> Result<(), String> {
+    npm_to(node, dir, args, Stdio::from(io::stderr()))
+}
+
+fn npm_to(node: &NodeInstall, dir: &Path, args: &[&str], stdout: Stdio) -> Result<(), String> {
     let cli = npm_cli(node).ok_or_else(|| {
         format!(
             "couldn't find the npm that comes with {} (Node {})",
@@ -46,7 +50,7 @@ fn npm(node: &NodeInstall, dir: &Path, args: &[&str]) -> Result<(), String> {
         .env("PATH", path_for(node))
         .env("npm_config_update_notifier", "false")
         .stdin(Stdio::null())
-        .stdout(Stdio::from(io::stderr()))
+        .stdout(stdout)
         .stderr(Stdio::inherit())
         .status()
         .map_err(|e| format!("running npm: {e}"))?;
@@ -109,7 +113,8 @@ fn run_pending(dir: &Path, node: &NodeInstall) -> Result<(), String> {
         "node-x: running install scripts for {} (skipped while caching)",
         names.join(", ")
     );
-    npm(node, dir, &["rebuild"])?;
+    // npm's "rebuilt dependencies successfully" only repeats the line above.
+    npm_to(node, dir, &["rebuild"], Stdio::null())?;
     let _ = fs::remove_file(&marker);
     Ok(())
 }
