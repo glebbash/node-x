@@ -26,6 +26,8 @@ const hits = {}
 const registry = http.createServer((req, res) => {
   const name = decodeURIComponent(req.url.slice(1)).replace('%2f', '/')
   hits[name] = (hits[name] || 0) + 1
+  // "brokenpkg": the connection drops, like being offline.
+  if (name === 'brokenpkg') return req.socket.destroy()
   const doc = docs[name]
   if (!doc) {
     res.writeHead(404).end('{}')
@@ -192,6 +194,21 @@ const versionsFile = (name) => path.join(cacheDir, 'versions', name.replace('/',
   await sleep(200)
   const second = await complete(at)
   check(hits.ms === 2 && names(second.entries)[0] === '2.1.3', 'expired list: refreshed in the background')
+}
+
+// 9. Offline (connection drops): the first completion waits its moment,
+//    later ones don't wait again and don't ask again for a while.
+{
+  const at = await script('i.ts', 'import b from "npm:brokenpkg@"\n', 'npm:brokenpkg@')
+  const first = await complete(at)
+  check(first.ms < 1500, `offline: first try gave up after ${first.ms}ms`)
+  for (let i = 0; i < 100 && (hits.brokenpkg || 0) < 2; i++) await sleep(50)
+  await sleep(500)
+  const asked = hits.brokenpkg
+  const second = await complete(at)
+  check(second.ms < 300, `offline: next try didn't wait (${second.ms}ms)`)
+  await sleep(300)
+  check(hits.brokenpkg === asked, `offline: not asked again right away (${asked} then ${hits.brokenpkg})`)
 }
 
 server.kill()
