@@ -19,6 +19,22 @@ pub struct NodeInstall {
     pub source: String,
 }
 
+/// PATH with `node`'s own folder first, so whatever npm starts (install
+/// scripts, node-gyp, prebuild-install) runs on the same Node and builds
+/// native addons for it, not for the `node` that happens to be on PATH.
+pub fn path_for(node: &NodeInstall) -> std::ffi::OsString {
+    let mut dirs: Vec<PathBuf> = node
+        .bin
+        .parent()
+        .map(Path::to_path_buf)
+        .into_iter()
+        .collect();
+    if let Some(p) = env::var_os("PATH") {
+        dirs.extend(env::split_paths(&p));
+    }
+    env::join_paths(dirs).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
+}
+
 /// A range like `24`, `>=22.6`, `^20 || ^22`.
 #[derive(Debug, Clone)]
 pub struct NodeReq {
@@ -308,6 +324,18 @@ pub fn npm_cli(node: &NodeInstall) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn npm_sees_the_chosen_node_first() {
+        let bin = PathBuf::from("/opt/node-x-test/v24/bin/node");
+        let node = NodeInstall {
+            bin,
+            version: Version::new(24, 0, 0),
+            source: "test".into(),
+        };
+        let first = env::split_paths(&path_for(&node)).next().unwrap();
+        assert_eq!(first, PathBuf::from("/opt/node-x-test/v24/bin"));
+    }
 
     #[test]
     fn ranges() {

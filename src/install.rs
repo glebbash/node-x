@@ -2,7 +2,7 @@
 //! npm that belongs to the chosen node (so ~/.npmrc, auth and lockfiles behave
 //! the way npm always does).
 
-use crate::node::{npm_cli, NodeInstall};
+use crate::node::{npm_cli, path_for, NodeInstall};
 use crate::paths;
 use crate::script::Pin;
 use std::fs;
@@ -43,6 +43,7 @@ fn npm(node: &NodeInstall, dir: &Path, args: &[&str]) -> Result<(), String> {
         .args(args)
         .args(["--no-audit", "--no-fund", "--loglevel=error"])
         .current_dir(dir)
+        .env("PATH", path_for(node))
         .env("npm_config_update_notifier", "false")
         .stdin(Stdio::null())
         .stdout(Stdio::from(io::stderr()))
