@@ -60,6 +60,11 @@ pub fn deps_dir(hash: &str) -> PathBuf {
     cache_root().join("deps").join(hash)
 }
 
+/// Editor types shared across scripts (@types/node per Node major).
+pub fn types_dir() -> PathBuf {
+    cache_root().join("types")
+}
+
 pub fn node_dir() -> PathBuf {
     cache_root().join("node")
 }

@@ -34,10 +34,65 @@ echo "== unpinned import is an error"
 printf "import x from 'npm:chalk'\n" > "$work/bad.mjs"
 ! "$bin" "$work/bad.mjs" 2>/dev/null
 
+echo "== a range or tag is an error that names an exact version"
+printf "import ms from 'npm:ms@^2.0.0'\n" > "$work/range.mjs"
+set +e; err="$("$bin" "$work/range.mjs" 2>&1)"; code=$?; set -e
+echo "$err"
+[ "$code" = 1 ]
+grep -q "isn't an exact version" <<<"$err"
+grep -q '"npm:ms@2\.' <<<"$err"
+
+echo "== npm: imports only work in the script you run"
+printf "import ms from 'npm:ms@2.1.1'\nexport const day = ms('1d')\n" > "$work/helper.mjs"
+printf "import { day } from './helper.mjs'\nconsole.log(day)\n" > "$work/uses-helper.mjs"
+set +e; err="$("$bin" "$work/uses-helper.mjs" 2>&1)"; code=$?; set -e
+echo "$err"
+[ "$code" = 1 ]
+grep -q 'only work in the script you run (uses-helper.mjs)' <<<"$err"
+
+echo "== watch picks up edits and new imports"
+printf "console.log('watch one')\n" > "$work/w.mjs"
+"$bin" --watch "$work/w.mjs" > "$work/watch.out" 2>&1 &
+wpid=$!
+wait_for() { for _ in $(seq 1 150); do grep -q "$1" "$work/watch.out" && return 0; sleep 0.2; done; cat "$work/watch.out"; return 1; }
+wait_for 'watch one'
+# Write in place, the way editors save.
+printf "import ms from 'npm:ms@2.1.1'\nconsole.log('watch two', ms('2d'))\n" > "$work/w.mjs.new"
+cat "$work/w.mjs.new" > "$work/w.mjs"
+wait_for 'watch two 172800000'
+kill "$wpid" 2>/dev/null || true
+wait "$wpid" 2>/dev/null || true
+cat "$work/watch.out"
+
+echo "== cache skips install scripts, the first run does them once"
+printf "import 'npm:core-js@3.39.0/actual/array/at.js'\nconsole.log([1, 2].at(-1))\n" > "$work/scripts.mjs"
+"$bin" cache --no-types "$work/scripts.mjs"
+deps="$(ls -d "$NODE_X_CACHE_DIR"/deps/*/ | while read -r d; do [ -f "$d/.node-x-scripts" ] && echo "$d"; done)"
+[ -n "$deps" ]
+"$bin" "$work/scripts.mjs" 2> "$work/scripts.err" | grep -q '^2$'
+grep -q 'running install scripts for core-js' "$work/scripts.err"
+[ ! -f "$deps/.node-x-scripts" ]
+"$bin" "$work/scripts.mjs" 2> "$work/scripts.err" | grep -q '^2$'
+! grep -q 'install scripts' "$work/scripts.err"
+
+echo "== several first runs at once rebuild once"
+"$bin" cache --force --no-types "$work/scripts.mjs"
+[ -f "$deps/.node-x-scripts" ]
+for i in 1 2 3 4; do "$bin" "$work/scripts.mjs" > "$work/par$i.out" 2> "$work/par$i.err" & done
+wait
+for i in 1 2 3 4; do grep -q '^2$' "$work/par$i.out"; done
+[ "$(cat "$work"/par*.err | grep -c 'running install scripts')" = 1 ]
+
 echo "== cache + tsserver plugin"
 "$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 tsdk="$("$bin" tsdk)"
 (cd "$work" && npm init -y >/dev/null && npm i typescript@5 --no-audit --no-fund --loglevel=error)
 NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" \
   node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
+
+echo "== version suggestions"
+"$bin" versions ms | tee "$work/versions.out" | head -3
+grep -q '^2\.1\.3' "$work/versions.out"
+NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" \
+  node "$here/tests/versions.mjs" "$tsdk"
 echo "all good"

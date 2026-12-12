@@ -1,15 +1,127 @@
 // node-x runtime hook. Loaded with `node --import`, it maps
 // "npm:name@version/sub/path" to "name/sub/path" resolved from the hidden
 // project node-x installed the script's pins into (NODE_X_DEPS).
+//
+// npm: imports only work in the script you run (the entry). Helpers it
+// imports can't have their own, because their pins would never be installed.
 import module from 'node:module'
+import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { pathToFileURL, fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
-const deps = process.env.NODE_X_DEPS
-const depsPkg = path.join(deps, 'package.json')
-const parentURL = pathToFileURL(depsPkg).href
-const depsRequire = createRequire(depsPkg)
+// Only watch mode and error reports need these. Loading them up front cost
+// about 10ms on every run.
+const builtin = createRequire(import.meta.url)
+
+const env = process.env
+const entryArg = process.argv[1]
+const real = (p) => {
+  try {
+    return fs.realpathSync(p)
+  } catch {
+    return path.resolve(p)
+  }
+}
+const entry = entryArg ? real(entryArg) : null
+
+const VALID = /^[A-Za-z0-9._~-]+$/
+
+/** "name@spec/sub" -> { name, spec, sub } or null. Same rules as the binary. */
+function parseSpecifier(rest) {
+  let nameEnd
+  if (rest.startsWith('@')) {
+    const slash = rest.indexOf('/')
+    if (slash < 0) return null
+    const t = rest.slice(slash + 1).search(/[@/]/)
+    nameEnd = t < 0 ? rest.length : slash + 1 + t
+  } else {
+    const t = rest.search(/[@/]/)
+    nameEnd = t < 0 ? rest.length : t
+  }
+  const name = rest.slice(0, nameEnd)
+  const parts = name.startsWith('@') ? name.slice(1).split('/') : [name]
+  if (!parts.every((p) => VALID.test(p)) || (name.startsWith('@') && parts.length !== 2)) return null
+  let tail = rest.slice(nameEnd)
+  if (!tail.startsWith('@')) return null
+  tail = tail.slice(1)
+  const i = tail.indexOf('/')
+  const spec = i < 0 ? tail : tail.slice(0, i)
+  if (!spec) return null
+  return { name, spec, sub: i < 0 ? '' : tail.slice(i + 1) }
+}
+
+/** Every 'npm:...' string literal, like the binary's scan. null on a bad or conflicting pin. */
+function scanPins(text) {
+  const pins = new Map()
+  let from = 0
+  for (;;) {
+    const at = text.indexOf('npm:', from)
+    if (at < 0) break
+    from = at + 4
+    if (at === 0) continue
+    const quote = text[at - 1]
+    if (quote !== "'" && quote !== '"' && quote !== '`') continue
+    const end = text.indexOf(quote, at)
+    if (end < 0) continue
+    const lit = text.slice(at + 4, end)
+    if (!lit || /[\s$\\]/.test(lit)) continue
+    const p = parseSpecifier(lit)
+    if (!p) return null
+    const prev = pins.get(p.name)
+    if (prev !== undefined && prev !== p.spec) return null
+    pins.set(p.name, p.spec)
+  }
+  return pins
+}
+
+function pinsHash(pins) {
+  const lines = [...pins].map(([n, s]) => `${n}@${s}`).sort()
+  const h = builtin('node:crypto').createHash('sha256')
+  h.update('node-x-deps-v1\n')
+  for (const l of lines) h.update(l + '\n')
+  return h.digest('hex').slice(0, 16)
+}
+
+let deps = env.NODE_X_DEPS || null
+let installFailed = false
+
+// Watch mode: Node restarts the script with the same environment, so after
+// a pin edit NODE_X_DEPS points at the old install. Rescan and install here.
+if (env.NODE_X_WATCH && entry && env.NODE_X_DEPS_ROOT) {
+  let text = null
+  try {
+    text = fs.readFileSync(entry, 'utf8')
+  } catch {}
+  const pins = text == null ? null : scanPins(text)
+  if (pins && pins.size) {
+    const dir = path.join(env.NODE_X_DEPS_ROOT, pinsHash(pins))
+    if (dir !== deps) {
+      deps = dir
+      // Not installed yet, or installed by the editor with install scripts
+      // still to run.
+      if (!fs.existsSync(path.join(dir, '.node-x-ok')) || fs.existsSync(path.join(dir, '.node-x-scripts'))) {
+        // The binary prints what it installs, and npm's error if that fails.
+        // Don't stop here on failure: the script has to load so Node keeps
+        // watching it, and its npm: imports report the failure instead.
+        try {
+          builtin('node:child_process').execFileSync(env.NODE_X_BIN || 'node-x', ['cache', '--no-types', '--quiet', '--scripts', entry], {
+            stdio: ['ignore', 'inherit', 'inherit'],
+          })
+        } catch {
+          installFailed = true
+        }
+      }
+    }
+  } else if (pins && !pins.size) {
+    deps = null
+  }
+  // A bad pin (pins === null): keep going, the import itself will fail.
+}
+
+const depsPkg = deps ? path.join(deps, 'package.json') : null
+const depsURL = depsPkg ? pathToFileURL(depsPkg).href : null
+const depsRequire = depsPkg ? createRequire(depsPkg) : null
 
 /** "npm:@scope/pkg@1.2.3/sub" -> "@scope/pkg/sub" */
 function strip(specifier) {
@@ -33,33 +145,116 @@ function strip(specifier) {
 
 const isNpm = (s) => typeof s === 'string' && s.startsWith('npm:')
 
+/** Throws unless `parent` (a file URL or path) is the entry script. */
+function checkParent(specifier, parent) {
+  if (!entry || !parent) return
+  let file = parent
+  if (parent.startsWith('file:')) file = fileURLToPath(parent)
+  else if (/^[a-z]+:/i.test(parent)) return
+  if (real(file) === entry) return
+  const err = new Error(
+    `${path.relative(process.cwd(), file) || file} imports "${specifier}", but npm: imports only work in the script you run (${path.basename(entry)}).\n` +
+      `Move the import into ${path.basename(entry)}, or if this has grown into several files with their own packages, give it a package.json.`
+  )
+  err.code = 'NODE_X_NPM_OUTSIDE_ENTRY'
+  throw err
+}
+
+function notPinned(specifier) {
+  const err = new Error(
+    `${specifier} isn't installed. Write it as a plain string literal in ${entry ? path.basename(entry) : 'the script'} so node-x can find it.`
+  )
+  err.code = 'NODE_X_NOT_PINNED'
+  return err
+}
+
+/**
+ * These are usage errors, not crashes, so print them like the binary does,
+ * without a stack. Throwing (not exiting) lets watch mode keep watching.
+ */
+const OUR_CODES = new Set(['NODE_X_NPM_OUTSIDE_ENTRY', 'NODE_X_NOT_PINNED', 'NODE_X_INSTALL_FAILED'])
+let listening = false
+function listen() {
+  if (listening) return
+  listening = true
+  const onError = (e) => {
+    if (e && OUR_CODES.has(e.code)) {
+      process.stderr.write(`node-x: ${e.message}\n`)
+      process.exitCode = 1
+      return
+    }
+    // Not ours. If nobody else handles it, crash the way Node would.
+    if (process.listenerCount('uncaughtException') > 1) return
+    process.stderr.write(`${builtin('node:util').inspect(e)}\n\nNode.js ${process.version}\n`)
+    process.exit(1)
+  }
+  process.on('uncaughtException', onError)
+}
+function fail(err) {
+  listen()
+  throw err
+}
+
+function installError() {
+  const err = new Error("the script's packages didn't install (npm's error is above). Fix the import and save again.")
+  err.code = 'NODE_X_INSTALL_FAILED'
+  return err
+}
+
 if (typeof module.registerHooks === 'function') {
   // Node 22.15+ / 23.5+: one sync hook covers import and require.
   module.registerHooks({
     resolve(specifier, context, nextResolve) {
       if (!isNpm(specifier)) return nextResolve(specifier, context)
+      try {
+        checkParent(specifier, context.parentURL)
+      } catch (e) {
+        fail(e)
+      }
+      if (installFailed) fail(installError())
+      if (!deps) fail(notPinned(specifier))
       const bare = strip(specifier)
       if (context.conditions?.includes('require')) {
         // require(): CJS resolution ignores parentURL, so resolve it ourselves.
         return { url: pathToFileURL(depsRequire.resolve(bare)).href, shortCircuit: true }
       }
-      return nextResolve(bare, { ...context, parentURL })
+      return nextResolve(bare, { ...context, parentURL: depsURL })
     },
   })
 } else {
   // Older Node: async loader hook for import, patched resolver for require.
   const code = `
+    import path from 'node:path'
+    import fs from 'node:fs'
+    import { fileURLToPath } from 'node:url'
+    const entry = ${JSON.stringify(entry)}
+    const depsURL = ${JSON.stringify(installFailed ? null : depsURL)}
+    const real = ${real.toString()}
     ${strip.toString()}
+    ${notPinned.toString()}
+    ${checkParent.toString()}
     export async function resolve(specifier, context, nextResolve) {
-      if (specifier.startsWith('npm:')) return nextResolve(strip(specifier), { ...context, parentURL: ${JSON.stringify(parentURL)} })
-      return nextResolve(specifier, context)
+      if (!specifier.startsWith('npm:')) return nextResolve(specifier, context)
+      checkParent(specifier, context.parentURL)
+      if (!depsURL) throw notPinned(specifier)
+      return nextResolve(strip(specifier), { ...context, parentURL: depsURL })
     }`
   module.register('data:text/javascript,' + encodeURIComponent(code))
+  // Errors from the loader thread come back here by code, so listen up front.
+  listen()
   const Module = module.Module ?? module
   const original = Module._resolveFilename
-  const fakeParent = { id: depsPkg, filename: depsPkg, paths: Module._nodeModulePaths(deps) }
+  const fakeParent = deps ? { id: depsPkg, filename: depsPkg, paths: Module._nodeModulePaths(deps) } : null
   Module._resolveFilename = function (request, parent, isMain, options) {
-    if (isNpm(request)) return original.call(this, strip(request), fakeParent, isMain, options)
+    if (isNpm(request)) {
+      try {
+        checkParent(request, parent?.filename)
+      } catch (e) {
+        fail(e)
+      }
+      if (!deps) fail(notPinned(request))
+      return original.call(this, strip(request), fakeParent, isMain, options)
+    }
     return original.call(this, request, parent, isMain, options)
   }
 }

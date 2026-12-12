@@ -204,6 +204,8 @@ pub fn write_tsdk(dry_run: bool) -> Result<PathBuf, String> {
     )?;
     let config = serde_json::json!({
         "cacheDir": paths::cache_root(),
+        // The plugin runs `node-x versions` in the background for completions.
+        "nodeXBin": std::env::current_exe().ok(),
         "tsserverCandidates": candidates,
         "workspaceTypescript": false,
     });

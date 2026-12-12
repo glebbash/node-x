@@ -100,6 +100,45 @@ if (typed) {
   check(diag.body.some((d) => d.code === 2322), 'zod types are real: string into number is an error')
 }
 
+async function waitForDiags(file, ok, ms = 60000) {
+  const until = Date.now() + ms
+  let diag
+  for (;;) {
+    diag = await request('semanticDiagnosticsSync', { file })
+    if (ok(diag.body) || Date.now() > until) return diag.body
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}
+const describe = (diags) => diags.map((d) => `\n    ${d.code}: ${d.text}`).join('')
+
+// Writing a script: the plugin fetches the shebang's Node types and the pins
+// in the background, then again after a version changes. No run, no reload.
+if (process.env.NODE_X_BIN) {
+  const { createRequire } = await import('node:module')
+  const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
+  const cacheRoot = plugin.cacheRoot(JSON.parse(fs.readFileSync(path.resolve(tsdkLib, '..', 'config.json'), 'utf8')))
+  const major = process.versions.node.split('.')[0]
+  const file = path.join(path.dirname(plain), 'editor.ts')
+  const src = `#!/usr/bin/env -S node-x --node=${major}\nimport ms from "npm:ms@2.1.1"\nconst n: number = ms("1h")\nconsole.log(n, process.argv.length)\n`
+  fs.writeFileSync(file, src)
+  const depsOf = (text) => path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(text)))
+  fs.rmSync(depsOf(src), { recursive: true, force: true })
+  fs.rmSync(path.join(cacheRoot, 'types', 'for-' + plugin.nodeKey(major)), { force: true })
+  await request('open', { file })
+  let diags = (await request('semanticDiagnosticsSync', { file })).body
+  check(diags.some((d) => d.code === 2307), 'editor.ts: npm: import unresolved right after opening')
+  diags = await waitForDiags(file, (b) => b.length === 0)
+  check(diags.length === 0, 'editor.ts: import and process typed once the background fetch is done' + describe(diags))
+
+  const next = src.replace('ms@2.1.1', 'ms@2.1.2')
+  fs.rmSync(depsOf(next), { recursive: true, force: true })
+  const at = posOf(src, '2.1.1')
+  await request('change', { file, line: at.line, offset: at.offset, endLine: at.line, endOffset: at.offset + 5, insertString: '2.1.2' })
+  diags = await waitForDiags(file, (b) => b.length === 0)
+  check(fs.existsSync(path.join(depsOf(next), '.node-x-ok')), 'editor.ts: the new version got cached in the background')
+  check(diags.length === 0, 'editor.ts: still no errors after changing the version' + describe(diags))
+}
+
 // Deps that show up after the file is open get picked up without a reload.
 if (process.env.NODE_X_BIN) {
   const late = path.join(path.dirname(plain), 'late.ts')
@@ -118,6 +157,56 @@ if (process.env.NODE_X_BIN) {
   await new Promise((r) => setTimeout(r, 4500))
   diag = await request('semanticDiagnosticsSync', { file: late })
   check(diag.body.length === 0, 'late.ts: resolved after node-x cache' + diag.body.map((d) => '\n    ' + d.text).join(''))
+}
+
+// A plain run installs the deps but not the editor types. The import still
+// resolves without a reload.
+if (process.env.NODE_X_BIN) {
+  const run = path.join(path.dirname(plain), 'late-run.ts')
+  const src = '#!/usr/bin/env -S node-x\nimport slugify from "npm:slugify@1.6.5"\nconst s: string = slugify("a b")\nconsole.log(s)\n'
+  fs.writeFileSync(run, src)
+  const { createRequire } = await import('node:module')
+  const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
+  const cacheRoot = plugin.cacheRoot(JSON.parse(fs.readFileSync(path.resolve(tsdkLib, '..', 'config.json'), 'utf8')))
+  fs.rmSync(path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(src))), { recursive: true, force: true })
+  await request('open', { file: run })
+  let diag = await request('semanticDiagnosticsSync', { file: run })
+  check(diag.body.some((d) => d.code === 2307), 'late-run.ts: unresolved before the first run')
+  const { execFileSync } = await import('node:child_process')
+  execFileSync(process.env.NODE_X_BIN, [run], { stdio: 'ignore' })
+  await new Promise((r) => setTimeout(r, 4500))
+  diag = await request('semanticDiagnosticsSync', { file: run })
+  check(!diag.body.some((d) => d.code === 2307), 'late-run.ts: resolved after a plain run' + diag.body.map((d) => '\n    ' + d.text).join(''))
+}
+
+// A helper that a node-x script imports can't have npm: imports of its own.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-helper-'))
+  const entry = path.join(dir, 'main.ts')
+  const helper = path.join(dir, 'helper.ts')
+  fs.writeFileSync(entry, '#!/usr/bin/env -S node-x\nimport { hi } from "./helper.ts"\nconsole.log(hi)\n')
+  fs.writeFileSync(helper, 'import ms from "npm:ms@2.1.1"\nexport const hi: number = ms("1h")\n')
+  await request('open', { file: entry })
+  await request('open', { file: helper })
+  const diag = await request('semanticDiagnosticsSync', { file: helper })
+  const ours = diag.body.filter((d) => d.code === 9100)
+  check(ours.length === 1 && /only work in the script you run \(main\.ts\)/.test(ours[0].text), 'helper.ts: npm: import flagged by node-x')
+  check(!diag.body.some((d) => d.code === 2307), 'helper.ts: no "Cannot find module" on top of it')
+}
+
+// What Node's type stripping can't run is an error in the editor too.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-strip-'))
+  const file = path.join(dir, 'strip.ts')
+  fs.writeFileSync(path.join(dir, 'shape.ts'), 'export interface Shape { a: number }\n')
+  fs.writeFileSync(
+    file,
+    '#!/usr/bin/env -S node-x\nenum Color { Red }\nimport { Shape } from "./shape.ts"\nconst s: Shape = { a: Color.Red }\nconsole.log(s)\n'
+  )
+  await request('open', { file })
+  const codes = (await request('semanticDiagnosticsSync', { file })).body.map((d) => d.code)
+  check(codes.includes(1294), 'strip.ts: enum is flagged (erasableSyntaxOnly)')
+  check(codes.includes(1484), 'strip.ts: a type imported without `type` is flagged (verbatimModuleSyntax)')
 }
 
 server.kill()
