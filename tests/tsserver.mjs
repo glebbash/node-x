@@ -120,6 +120,26 @@ if (process.env.NODE_X_BIN) {
   check(diag.body.length === 0, 'late.ts: resolved after node-x cache' + diag.body.map((d) => '\n    ' + d.text).join(''))
 }
 
+// A plain run installs the deps but not the editor types. The import still
+// resolves without a reload.
+if (process.env.NODE_X_BIN) {
+  const run = path.join(path.dirname(plain), 'late-run.ts')
+  const src = '#!/usr/bin/env -S node-x\nimport slugify from "npm:slugify@1.6.5"\nconst s: string = slugify("a b")\nconsole.log(s)\n'
+  fs.writeFileSync(run, src)
+  const { createRequire } = await import('node:module')
+  const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
+  const cacheRoot = plugin.cacheRoot(JSON.parse(fs.readFileSync(path.resolve(tsdkLib, '..', 'config.json'), 'utf8')))
+  fs.rmSync(path.join(cacheRoot, 'deps', plugin.pinsHash(plugin.scanPins(src))), { recursive: true, force: true })
+  await request('open', { file: run })
+  let diag = await request('semanticDiagnosticsSync', { file: run })
+  check(diag.body.some((d) => d.code === 2307), 'late-run.ts: unresolved before the first run')
+  const { execFileSync } = await import('node:child_process')
+  execFileSync(process.env.NODE_X_BIN, [run], { stdio: 'ignore' })
+  await new Promise((r) => setTimeout(r, 4500))
+  diag = await request('semanticDiagnosticsSync', { file: run })
+  check(!diag.body.some((d) => d.code === 2307), 'late-run.ts: resolved after a plain run' + diag.body.map((d) => '\n    ' + d.text).join(''))
+}
+
 // A helper that a node-x script imports can't have npm: imports of its own.
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-helper-'))
