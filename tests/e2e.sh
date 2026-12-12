@@ -67,6 +67,14 @@ grep -q 'running install scripts for core-js' "$work/scripts.err"
 "$bin" "$work/scripts.mjs" 2> "$work/scripts.err" | grep -q '^2$'
 ! grep -q 'install scripts' "$work/scripts.err"
 
+echo "== several first runs at once rebuild once"
+"$bin" cache --force --no-types "$work/scripts.mjs"
+[ -f "$deps/.node-x-scripts" ]
+for i in 1 2 3 4; do "$bin" "$work/scripts.mjs" > "$work/par$i.out" 2> "$work/par$i.err" & done
+wait
+for i in 1 2 3 4; do grep -q '^2$' "$work/par$i.out"; done
+[ "$(cat "$work"/par*.err | grep -c 'running install scripts')" = 1 ]
+
 echo "== cache + tsserver plugin"
 "$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
 tsdk="$("$bin" tsdk)"

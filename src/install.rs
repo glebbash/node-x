@@ -87,6 +87,20 @@ fn with_install_scripts(dir: &Path) -> Vec<String> {
 /// Runs the install scripts that `node-x cache` skipped, once.
 fn run_pending(dir: &Path, node: &NodeInstall) -> Result<(), String> {
     let marker = dir.join(PENDING);
+    if !marker.is_file() {
+        return Ok(());
+    }
+    // Several first runs at once would run npm rebuild in the same dir at the
+    // same time and break each other's native builds. One rebuilds, the
+    // others wait for it and then find nothing left to do.
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(".node-x-lock"))
+        .map_err(|e| format!("locking {}: {e}", dir.display()))?;
+    lock.lock()
+        .map_err(|e| format!("locking {}: {e}", dir.display()))?;
     let Ok(list) = fs::read_to_string(&marker) else {
         return Ok(());
     };
