@@ -240,5 +240,24 @@ if (process.env.NODE_X_BIN) {
   check(diags.length === 0, 'loose.ts: a file node-x never runs keeps its node_modules' + describe(diags))
 }
 
+// The editor runs one TypeScript per window: a script that pins another
+// one gets a warning, one that fits the running version doesn't.
+{
+  const status = await request('status', {})
+  const running = status.body && status.body.version
+  if (process.env.NODE_X_EXPECT_TS)
+    check(running === process.env.NODE_X_EXPECT_TS, `the server runs TypeScript ${process.env.NODE_X_EXPECT_TS} (got ${running})`)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-pin-'))
+  const other = path.join(dir, 'other.ts')
+  const same = path.join(dir, 'same.ts')
+  fs.writeFileSync(other, '#!/usr/bin/env -S node-x --ts=4\nconsole.log(1)\n')
+  fs.writeFileSync(same, `#!/usr/bin/env -S node-x --ts=${running.split('.')[0]}\nconsole.log(1)\n`)
+  for (const f of [other, same]) await request('open', { file: f })
+  let diags = (await request('semanticDiagnosticsSync', { file: other })).body
+  check(diags.some((d) => d.code === 9104 && d.category === 'warning'), 'other.ts: --ts=4 says the editor runs another version' + describe(diags))
+  diags = (await request('semanticDiagnosticsSync', { file: same })).body
+  check(!diags.some((d) => d.code === 9104), 'same.ts: a pin that fits gets no warning' + describe(diags))
+}
+
 server.kill()
 process.exit(failed ? 1 : 0)

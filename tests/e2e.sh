@@ -104,10 +104,32 @@ grep -q '"npm:chalk@<version>"' <<<"$err"
 
 echo "== cache + tsserver plugin"
 "$bin" cache "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
+ts_version="$("$bin" ts | cut -d' ' -f1)"
+echo "editor TypeScript: $ts_version"
+case "$ts_version" in 5.*|6.*) ;; *) echo "unexpected default TypeScript $ts_version"; exit 1 ;; esac
 tsdk="$("$bin" tsdk)"
-(cd "$work" && npm init -y >/dev/null && npm i typescript@5 --no-audit --no-fund --loglevel=error)
-NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" \
+grep -q "\"version\": \"$ts_version\"" "$tsdk/../package.json"
+NODE_X_BIN="$bin" NODE_X_EXPECT_TS="$ts_version" \
   node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
+# An older TypeScript still runs the plugin.
+(cd "$work" && npm init -y >/dev/null && npm i typescript@5 --no-audit --no-fund --loglevel=error)
+NODE_X_BIN="$bin" NODE_X_TSSERVER="$work/node_modules/typescript/lib/tsserver.js" NODE_X_EXPECT_TS="$(node -p "require('$work/node_modules/typescript/package.json').version")" \
+  node "$here/tests/tsserver.mjs" "$tsdk" "$here/examples/server.ts" "$here/examples/hello.ts" "$here/examples/kitchen-sink.mjs"
+
+echo "== check"
+"$bin" check "$here/examples"
+mkdir -p "$work/check/sub"
+printf "export const n = (): number => 1\n" > "$work/check/sub/helper.ts"
+printf "#!/usr/bin/env -S node-x\nimport { n } from './sub/helper.ts'\nconst x: number = n()\nconsole.log(x)\n" > "$work/check/good.ts"
+printf "const ignored: number = 'not a node-x script'\n" > "$work/check/plain.ts"
+"$bin" check "$work/check"
+printf "#!/usr/bin/env -S node-x --ts=5\nimport x from 'lodash'\nimport { n } from './sub/helper'\nconst s: string = n()\nenum E { A }\nconsole.log(x, s, E)\n" > "$work/check/bad.ts"
+set +e; out="$("$bin" check "$work/check" 2>&1)"; code=$?; set -e
+echo "$out"
+[ "$code" = 1 ]
+for c in TS2322 TS1294 TS9102 TS9103; do grep -q "$c" <<<"$out"; done
+grep -q 'TypeScript 5\.' <<<"$out"
+! grep -q plain.ts <<<"$out"
 
 echo "== version suggestions"
 "$bin" versions ms | tee "$work/versions.out" | head -3
