@@ -42,7 +42,7 @@ Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to
 - **A global npm package?** It lives inside one Node install, so it's gone when nvm or fnm switches versions and the shebang stops working.
 - **A `package.json` per script?** Then it's a folder and an install step, not a file.
 
-The full problem, the requirements and what falls short are in [the problem write-up](docs/problem.md).
+The whole story, wall by wall, is in [Why node-x exists](docs/problem.md).
 
 ## How node-x approaches the problem
 
@@ -77,7 +77,7 @@ No, once you have several files that each need their own packages, a library you
 
 ## More
 
-- [The problem](docs/problem.md): what node-x is for, the requirements, and the approaches that fall short
+- [Why node-x exists](docs/problem.md): sending one script with one npm package, every wall you hit on the way, and the usual ways out
 - [Guide](docs/guide.md): commands, the editor side, picking a Node version, limitations and development
 - [Examples](examples): [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts)
 
