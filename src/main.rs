@@ -33,7 +33,7 @@ usage:
   node-x versions [--all] <package>                 list a package's versions, latest first
   node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
   node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
-  node-x clean                                      delete installed deps and TypeScript
+  node-x clean                                      delete installed deps, TypeScript and the compile cache
   node-x --version
 
 in a script:
