@@ -35,7 +35,7 @@ curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.s
 
 Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
 
-## Why not just...
+## Why not just _?
 
 - **Deno or Bun?** They're different runtimes. node-x runs your script on plain `node`, with npm and your `~/.npmrc` as they are. If a script outgrows node-x, give it a `package.json` and keep running it with `node`.
 - **A custom loader?** `node --import ./loader.mjs` needs a loader path that's the same on every machine, runs on whatever Node is active, and the editor still doesn't know the types.
