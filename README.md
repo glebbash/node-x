@@ -34,7 +34,7 @@ The package versions are in the imports and the Node version is in the shebang, 
 - **A global npm package?** It lives inside one Node install, so it's gone when nvm or fnm switches versions and the shebang stops working.
 - **A `package.json` per script?** Then it's a folder and an install step, not a file.
 
-The full list of requirements and what falls short is in [Why node-x](docs/why.md).
+The full problem, the requirements and what falls short are in [the problem write-up](docs/problem.md).
 
 ## Install
 
@@ -77,7 +77,7 @@ No, once you have several files that each need their own packages, a library you
 
 ## More
 
-- [Why node-x](docs/why.md): what it's for, the requirements, and the approaches that fall short
+- [The problem](docs/problem.md): what node-x is for, the requirements, and the approaches that fall short
 - [Guide](docs/guide.md): commands, the editor side, picking a Node version, limitations and development
 - [Examples](examples): [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts)
 

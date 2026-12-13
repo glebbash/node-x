@@ -1,10 +1,10 @@
-# Why node-x
+# Single-file TypeScript scripts with npm packages
 
 Lots of small programs fit in one file: a command-line helper, a build or deploy script, a cron job, a bot, a small web server. Writing one in TypeScript and running it with Node is easy until it needs a package from npm. Then it needs a `package.json`, a `node_modules` folder, a `tsconfig.json` and an install step, and the one file has become a project.
 
 The goal is to keep it one file: a TypeScript script that uses npm packages, gets full types in the editor, and runs the same way on any machine, now or in a year.
 
-This page lists what that takes, the usual ways of getting there and where each falls short, and then how node-x does it. The requirements don't mention node-x on purpose. If you know something that ticks every box, I'd like to see it.
+This page lists what that takes, the usual ways of getting there and where each falls short, and then one possible solution, node-x. The requirements don't assume any particular solution. If you know something that ticks every box, I'd like to see it.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ Apps that span many files, libraries you publish, code bundled for the browser, 
 
 ## Approaches that fall short
 
-Most of these are things people suggest first, plus a few tried while building node-x. The number after each one is the requirement it breaks.
+Most of these are what people suggest first, plus a few tried while building node-x. The number after each one is the requirement it breaks.
 
 - **A project per script** (`package.json`, `node_modules`, `tsconfig.json`). Works, but it's a folder and an install step, not a file (1). `engines` doesn't make anything run on the right Node (6).
 - **`npx` or `npm exec` on every run.** No editor types for the packages (4), and it runs on whatever Node is active (6).
@@ -43,7 +43,9 @@ Most of these are things people suggest first, plus a few tried while building n
 - **A VS Code extension that only adds a TypeScript plugin.** Considered and not done yet. It would scope better than what node-x does now, since it works next to a project's own TypeScript (10), at the cost of an extension install in every editor and publishing to more than one marketplace (11). Worth another look.
 - **Version ranges or tags instead of exact versions** (`^6`, `latest`). Whatever the first run gets is what stays, so the same file means different things on different machines (3).
 
-## How node-x does it
+## One possible solution: node-x
+
+[node-x](../README.md) is a small program that reads the script's first line and its imports, picks or downloads a matching Node, installs the packages, and runs the script on plain Node. Here's how it covers each requirement.
 
 | | How |
 |---|---|
