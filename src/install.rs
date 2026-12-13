@@ -79,10 +79,12 @@ fn explain_npm_error(err: &str) -> Option<String> {
         .map(str::trim)?;
     match code {
         "E404" => {
-            // npm error 404  'slugifyy@1.6.6' is not in this registry.
+            // Older npm: "npm error 404  'slugifyy@1.6.6' is not in this registry."
+            // Newer npm: "npm error 404  The requested resource 'slugifyy@1.6.6'
+            // could not be found or you do not have permission to access it."
             let spec = err
                 .lines()
-                .find_map(|l| l.split('\'').nth(1).filter(|_| l.contains("is not in this registry")))?;
+                .find_map(|l| l.strip_prefix("npm error 404")?.split('\'').nth(1))?;
             let name = split_spec(spec).0;
             // Private scoped packages 404 too when npm isn't logged in.
             let private = if name.starts_with('@') {
@@ -470,6 +472,11 @@ mod tests {
         let e404 = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/slugifyy - Not found\nnpm error 404\nnpm error 404  'slugifyy@1.6.6' is not in this registry.\n";
         assert_eq!(
             super::explain_npm_error(e404).unwrap(),
+            "there's no package called slugifyy on npm, is the name right? (\"npm:slugifyy@1.6.6\")"
+        );
+        let e404_new = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/slugifyy - Not found\nnpm error 404\nnpm error 404  The requested resource 'slugifyy@1.6.6' could not be found or you do not have permission to access it.\nnpm error 404\n";
+        assert_eq!(
+            super::explain_npm_error(e404_new).unwrap(),
             "there's no package called slugifyy on npm, is the name right? (\"npm:slugifyy@1.6.6\")"
         );
         let offline = "npm error code ENOTFOUND\nnpm error syscall getaddrinfo\n";
