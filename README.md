@@ -27,6 +27,15 @@ The package versions are in the imports and the Node version is in the shebang, 
 - **Nothing lands next to your script.** Packages go into a shared cache, and scripts with the same imports share one install.
 - **The Node you already have.** node-x uses your `node`, or one from nvm, fnm, Volta, mise, asdf or n, and downloads one only when nothing fits.
 
+## Why not just...
+
+- **Deno or Bun?** They're different runtimes. node-x runs your script on plain `node`, with npm and your `~/.npmrc` as they are. If a script outgrows node-x, give it a `package.json` and keep running it with `node`.
+- **A custom loader?** `node --import ./loader.mjs` needs a loader path that's the same on every machine, runs on whatever Node is active, and the editor still doesn't know the types.
+- **A global npm package?** It lives inside one Node install, so it's gone when nvm or fnm switches versions and the shebang stops working.
+- **A `package.json` per script?** Then it's a folder and an install step, not a file.
+
+The full list of requirements and what falls short is in [Why node-x](docs/why.md).
+
 ## Install
 
 ```sh
@@ -47,14 +56,6 @@ Everything node-x does was already possible with plain Node and plain TypeScript
 - **A small binary**, about 2 MB, with nothing else to install. It reads the shebang and the imports, picks a Node, installs the pinned packages with that Node's own npm into the cache, then starts `node` with a resolver hook.
 - **A resolver hook**, loaded with `node --import`. It points `npm:chalk@6.0.1` at the cached copy. The rest is stock Node, including its built-in TypeScript support.
 - **A TypeScript server wrapper** for your editor. It loads the editor's own TypeScript with one plugin added, which points `npm:` imports at the same cache and gives the file Node's types. `node-x check` typechecks scripts from the command line with the newest TypeScript.
-
-### Not a new runtime
-
-Deno and Bun are their own runtimes with their own APIs. node-x isn't one. Your script runs on plain `node` with one `--import` hook, installs come from that Node's own npm with your `~/.npmrc`, and everything Node does works the same. If a script outgrows node-x, give it a `package.json` and run it with `node`.
-
-### Why not a global npm package?
-
-node-x has to run before there's a Node to run it with: it reads `--node=24` from the shebang and picks or downloads that Node. An `npm i -g` lives inside one Node install, so it disappears when nvm or fnm switches versions, and the `#!/usr/bin/env -S node-x` shebang would stop working. A standalone binary stays on your `PATH` whatever Node is active, and it doesn't start a Node of its own before starting your script.
 
 ## Editor setup
 
