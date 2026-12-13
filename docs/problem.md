@@ -4,22 +4,64 @@ Lots of small programs fit in one file: a command-line helper, a build or deploy
 
 The goal is to keep it one file: a TypeScript script that uses npm packages, gets full types in the editor, and runs the same way on any machine, now or in a year.
 
-This page lists what that takes, the usual ways of getting there and where each falls short, and then one possible solution, node-x. The requirements don't assume any particular solution. If you know something that ticks every box, I'd like to see it.
+This page describes where things stand today, lists what a good answer needs, goes through the usual workarounds and where each falls short, and ends with node-x, a stopgap until Node and TypeScript cover this themselves. The requirements don't assume any particular solution. If you know something that ticks every box, I'd like to see it.
+
+## Where we are
+
+**Node runs TypeScript now, but the editor doesn't get it.** Since Node 23.6 and 22.18, `node script.ts` just works: Node strips the types and runs the rest. Now open that same file in VS Code with no `tsconfig.json` next to it. `process` is an unknown name, `node:fs` can't be found, and an import of `./helper.ts` is an error because of the `.ts` ending, the very ending Node needs. The only fix on offer is a `tsconfig.json` and an installed `@types/node`, in every folder you keep scripts in. Why does it have to be this way?
+
+**The first npm package turns a file into a project.** There's no standard way for a file to say which packages it needs. That lives in `package.json`, and the packages live in `node_modules` next to it. A script you wanted to drop in `~/bin` or paste to a friend is now a folder with an install step.
+
+**Browsers are better at this than Node.** A web page can `import` a module straight from a URL. Node tried the same thing: it had experimental HTTP and HTTPS imports behind a flag from Node 17.6, and removed them in 2024 because nobody was driving the feature and it had no clear security model. So in a browser, a one-file page can use a library from a CDN. In Node, a one-file script can't use one from anywhere.
+
+**URL imports aren't the answer either.** Whatever a URL serves today is what runs. It can change, disappear, or be swapped by whoever controls the server, and every script that imports it picks that up on the next run. Nothing records what you got unless you add hashes, and then you're back to setup. npm has its own problems, but published versions can't be overwritten, installs are checked against hashes, private registries and auth work, and nearly every package is there. For now it's the best registry we have.
+
+**Vendoring doesn't fit scripts.** The usual way to keep things simple is to copy your dependencies in and stop worrying about them. That works for a project. A script that carries a copy of its dependencies isn't one file anymore.
+
+**It still matters when code is generated.** An AI can write the `package.json` and the `tsconfig.json` in a second. Every one of those files is still something to read, update, keep in sync and carry around. Scripts are supposed to be the painless part: write one file, run it, move on.
+
+Ideally Node and TypeScript would handle all of this themselves. They don't yet.
 
 ## Requirements
 
+Each one says what a good answer does, then what gets in the way today.
+
 1. **The script is one file.** Nothing has to sit next to it to make it work: no `package.json`, no lockfile, no config, no `node_modules`, no compiled output. You can copy that one file to another machine and it still works.
+
+   *Today:* the first npm package adds a manifest, a lockfile and a `node_modules` folder.
 2. **It's written in TypeScript and runs as is.** No build step and no generated JavaScript.
+
+   *Today:* mostly solved. Node strips types on its own, as long as the code sticks to plain type annotations.
 3. **It can use any package from npm, and says which ones inside the file.** The file names the exact version of each package, so it gets the same packages on any machine, today or later.
+
+   *Today:* dependencies can only be declared in `package.json`, never in the script.
 4. **The editor understands it with no setup per script.** Open the file in VS Code and you get types for Node and for the packages it uses, errors and completion. Nothing to set up for each script or each folder. Completing package versions while typing is a bonus.
+
+   *Today:* a lone `.ts` file is full of errors until a `tsconfig.json` and `@types/node` are added next to it.
 5. **It can be typechecked from the command line,** for CI or a quick check without an editor.
+
+   *Today:* `tsc` wants a `tsconfig.json` or a long list of flags, plus the types installed somewhere it can find them.
 6. **The script says which Node version it needs,** and it runs on a Node that matches, whatever version happens to be active in your shell.
+
+   *Today:* the Node version lives in `.nvmrc`, `engines` or a version manager's own file, each read by some tools and not others. `engines` only warns. A script started from the command line runs on whichever `node` comes first on your `PATH`.
 7. **It doesn't matter how Node is installed on the machine.** From the system package manager, through nvm, fnm, Volta, mise, asdf or n, or not installed at all.
+
+   *Today:* each version manager keeps its own Node installs, with their own global packages, in its own place. Something installed for one Node is gone after switching to another.
 8. **It runs like any other program.** `./script.ts` on Linux and macOS, and one short command on Windows.
+
+   *Today:* a `#!/usr/bin/env node` first line works on Linux and macOS, but runs on any Node and can't install anything. Windows has no such line at all.
 9. **It runs on plain Node.** The real Node runtime with its own APIs, npm packages as they are, and your npm settings (registries, auth). Not a different runtime that behaves differently.
+
+   *Today:* Deno and Bun do much of this list, but switching runtimes to write a script is a big ask, and they aren't Node.
 10. **Nothing else on the machine changes.** Whatever makes this work only affects these scripts. Other files, projects, editors and tools behave exactly as before.
+
+    *Today:* the quick fixes are global ones, like a loader in `NODE_OPTIONS` or a different TypeScript for the whole editor, and they change things for everything else too.
 11. **Setting it up is one small step per machine, and easy to undo.** Ideally there'd be no step at all, because Node and TypeScript would do all this themselves. Until they do, whatever fills the gap should be easy to remove once they do.
+
+    *Today:* each script gets its own setup, every time.
 12. **It works offline** once the script's packages have been downloaded the first time.
+
+    *Today:* anything that fetches code when the script runs has to keep a copy somewhere, or the script stops working without a network.
 
 ### Not goals
 
@@ -43,9 +85,9 @@ Most of these are what people suggest first, plus a few tried while building nod
 - **A VS Code extension that only adds a TypeScript plugin.** Considered and not done yet. It would scope better than what node-x does now, since it works next to a project's own TypeScript (10), at the cost of an extension install in every editor and publishing to more than one marketplace (11). Worth another look.
 - **Version ranges or tags instead of exact versions** (`^6`, `latest`). Whatever the first run gets is what stays, so the same file means different things on different machines (3).
 
-## One possible solution: node-x
+## A stopgap: node-x
 
-[node-x](../README.md) is a small program that reads the script's first line and its imports, picks or downloads a matching Node, installs the packages, and runs the script on plain Node. Here's how it covers each requirement.
+[node-x](../README.md) is a patch over Node and TypeScript. It's built to feel like what they should have given you long ago, and it should become unnecessary once they do. Until then, it's a small program that reads the script's first line and its imports, picks or downloads a matching Node, installs the packages, and runs the script on plain Node. Here's how it covers each requirement.
 
 | | How |
 |---|---|
