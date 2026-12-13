@@ -32,7 +32,7 @@ Each one says what a good answer does, then what gets in the way today.
 2. **It's written in TypeScript and runs as is.** No build step and no generated JavaScript.
 
    *Today:* mostly solved. Node strips types on its own, as long as the code sticks to plain type annotations.
-3. **It can use any package from npm, and says which ones inside the file.** The file names the exact version of each package, so it gets the same packages on any machine, today or later.
+3. **It can use any package from npm, and says which ones inside the file.** The file names the exact version of each package, so it gets the same packages on any machine, today or later. Exact, not a range: a range like `^6` lets a breaking change or a compromised release slip in on the next install without anyone choosing it. Pinned packages can still have vulnerabilities, like anything from npm, but nothing changes under the script unless you change the file.
 
    *Today:* dependencies can only be declared in `package.json`, never in the script.
 4. **The editor understands it with no setup per script.** Open the file in VS Code and you get types for Node and for the packages it uses, errors and completion. Nothing to set up for each script or each folder. Completing package versions while typing is a bonus.
@@ -82,8 +82,8 @@ Most of these are what people suggest first, plus a few tried while building nod
 - **Deno or Bun.** Different runtimes with their own APIs and quirks (9). Deno comes closest on the rest.
 - **Pointing the editor's TypeScript at a custom build** for a whole window or workspace. Breaks projects that rely on their own TypeScript (10).
 - **A VS Code extension with its own language server.** A second TypeScript service running next to the editor's own, a lot of moving parts, and an install in every editor (11).
-- **A VS Code extension that only adds a TypeScript plugin.** Considered and not done yet. It would scope better than what node-x does now, since it works next to a project's own TypeScript (10), at the cost of an extension install in every editor and publishing to more than one marketplace (11). Worth another look.
-- **Version ranges or tags instead of exact versions** (`^6`, `latest`). Whatever the first run gets is what stays, so the same file means different things on different machines (3).
+- **A VS Code extension that only adds a TypeScript plugin.** It would keep working next to a project's own TypeScript, but it splits the fix in two: something to run the script and a separate editor extension, installed in every editor and published to every marketplace (11). Nobody wants to install a runtime fix and an editor fix separately. One setup should cover both.
+- **Version ranges or tags instead of exact versions** (`^6`, `latest`). A range is a standing invitation for a breaking change or a compromised release to slip in on the next install, and the same file means different things on different machines (3).
 
 ## A stopgap: node-x
 
@@ -93,7 +93,7 @@ Most of these are what people suggest first, plus a few tried while building nod
 |---|---|
 | 1. One file | Packages are installed into a shared folder in your user cache, never next to the script. Scripts that use the same packages share one install. |
 | 2. TypeScript | Node's own type stripping. |
-| 3. npm packages | `npm:name@exact` imports, installed with that Node's own npm. |
+| 3. npm packages | `npm:name@exact` imports, installed with that Node's own npm. Ranges and tags are refused. |
 | 4. Editor | A user-level `typescript.tsdk` pointing at a small wrapper that loads the editor's own TypeScript with one plugin. The plugin only acts on files with a node-x shebang, and fetches types in the background. |
 | 5. Typechecking | `node-x check`, with the newest TypeScript. |
 | 6. Node version | `--node=24` in the shebang. |
@@ -111,5 +111,6 @@ Most of these are what people suggest first, plus a few tried while building nod
 - **TypeScript 7 can't load plugins yet,** so a window running 7 gives node-x scripts no types (4).
 - **Windows has no shebang,** so it's `node-x script.ts` there (8).
 - **Helper files a script imports can't use `npm:`.** Only the file you run can (1 is about one file, so this is mostly fine).
+- **Only the packages the script names are pinned.** Their own dependencies are resolved by npm on the first install on each machine and then kept as they are, so two machines can end up with different versions of those (3).
 - **The first run needs the network** to fetch packages and, if nothing fits, Node itself (12).
 - **It downloads Node into its own cache** when nothing installed fits, rather than through your version manager (7).
