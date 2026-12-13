@@ -27,6 +27,14 @@ The package versions are in the imports and the Node version is in the shebang, 
 - **Nothing lands next to your script.** Packages go into a shared cache, and scripts with the same imports share one install.
 - **The Node you already have.** node-x uses your `node`, or one from nvm, fnm, Volta, mise, asdf or n, and downloads one only when nothing fits.
 
+## Install
+
+```sh
+curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
+```
+
+Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
+
 ## Why not just...
 
 - **Deno or Bun?** They're different runtimes. node-x runs your script on plain `node`, with npm and your `~/.npmrc` as they are. If a script outgrows node-x, give it a `package.json` and keep running it with `node`.
@@ -36,15 +44,7 @@ The package versions are in the imports and the Node version is in the shebang, 
 
 The full problem, the requirements and what falls short are in [the problem write-up](docs/problem.md).
 
-## Install
-
-```sh
-curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
-```
-
-Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
-
-## What it actually is
+## How node-x approaches the problem
 
 Everything node-x does was already possible with plain Node and plain TypeScript. It does the setup for you, per file, so you never see it.
 
