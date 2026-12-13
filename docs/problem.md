@@ -1,77 +1,46 @@
 # Single-file TypeScript scripts with npm packages
 
-Lots of small programs fit in one file: a command-line helper, a build or deploy script, a cron job, a bot, a small web server. Writing one in TypeScript and running it with Node is easy until it needs a package from npm. Then it needs a `package.json`, a `node_modules` folder, a `tsconfig.json` and an install step, and the one file has become a project.
+You write a small script in one TypeScript file. It needs one npm package, and now it's a project: `package.json`, `node_modules`, `tsconfig.json`, an install step.
 
-The goal is to keep it one file: a TypeScript script that uses npm packages, gets full types in the editor, and runs the same way on any machine, now or in a year.
-
-This page describes where things stand today, lists what a good answer needs, goes through the usual workarounds and where each falls short, and ends with node-x, a stopgap until Node and TypeScript cover this themselves. The requirements don't assume any particular solution. If you know something that ticks every box, I'd like to see it.
-
-## Where we are
-
-**Node runs TypeScript now, but the editor doesn't get it.** Since Node 23.6 and 22.18, `node script.ts` just works: Node strips the types and runs the rest. Now open that same file in VS Code with no `tsconfig.json` next to it. `process` is an unknown name, `node:fs` can't be found, and an import of `./helper.ts` is an error because of the `.ts` ending, the very ending Node needs. The only fix on offer is a `tsconfig.json` and an installed `@types/node`, in every folder you keep scripts in. Why does it have to be this way?
-
-**The first npm package turns a file into a project.** There's no standard way for a file to say which packages it needs. That lives in `package.json`, and the packages live in `node_modules` next to it. A script you wanted to drop in `~/bin` or paste to a friend is now a folder with an install step.
-
-**Browsers are better at this than Node.** A web page can `import` a module straight from a URL. Node tried the same thing: it had experimental HTTP and HTTPS imports behind a flag from Node 17.6, and removed them in 2024 because nobody was driving the feature and it had no clear security model. So in a browser, a one-file page can use a library from a CDN. In Node, a one-file script can't use one from anywhere.
-
-**URL imports aren't the answer either.** Whatever a URL serves today is what runs. It can change, disappear, or be swapped by whoever controls the server, and every script that imports it picks that up on the next run. Nothing records what you got unless you add hashes, and then you're back to setup. npm has its own problems, but published versions can't be overwritten, installs are checked against hashes, private registries and auth work, and nearly every package is there. For now it's the best registry we have.
-
-**Vendoring doesn't fit scripts.** The usual way to keep things simple is to copy your dependencies in and stop worrying about them. That works for a project. A script that carries a copy of its dependencies isn't one file anymore.
-
-**It still matters when code is generated.** An AI can write the `package.json` and the `tsconfig.json` in a second. Every one of those files is still something to read, update, keep in sync and carry around. Scripts are supposed to be the painless part: write one file, run it, move on.
-
-Ideally Node and TypeScript would handle all of this themselves. They don't yet.
+This page lists what it would take to keep it one file, why today's options fall short, and node-x, a stopgap until Node and TypeScript do this themselves. If something else ticks every box, I'd like to see it.
 
 ## Requirements
 
-Each one says what a good answer does, then what gets in the way today.
+1. **The script is one file.** Copy it to another machine and it works. Nothing sits next to it.
+   - Today, the first npm package brings a `package.json`, a lockfile and `node_modules`.
+   - Vendoring is the usual way to keep things simple, but a script carrying its packages isn't one file either.
+   - An AI can write those extra files in a second. Each one is still something to read, update and carry around.
+2. **It's TypeScript, run as is.** No build step, no generated JavaScript.
+   - Solved: Node strips types on its own since 23.6 and 22.18.
+3. **It uses npm packages, named inside the file at exact versions.**
+   - Today, only a `package.json` can list dependencies.
+   - Exact, not ranges. A range like `^6` lets a breaking change or a compromised release in on the next install. Pinned packages can still have vulnerabilities, but nothing changes unless you change the file.
+   - Browsers can import straight from a URL. Node had that behind a flag from 17.6 and removed it in 2024: nobody was driving it and it had no clear security model.
+   - URL imports wouldn't be enough anyway. A URL can change or vanish, and nothing records what you got. npm has its problems, but versions can't be overwritten, installs are checked against hashes, and private registries work. It's the best registry we have.
+4. **The editor understands it, with no setup per script.** Types for Node and the packages, errors and completion as soon as you open the file.
+   - Today, open a lone `.ts` file in VS Code: `process` is unknown, `node:fs` can't be found, and importing `./helper.ts` is an error because of the `.ts` ending that Node needs.
+   - The only fix on offer is a `tsconfig.json` and `@types/node` in every folder of scripts. Why does it have to be this way?
+5. **It can be typechecked from the command line,** for CI or a quick check.
+   - Today, `tsc` wants a `tsconfig.json` or a pile of flags, plus installed types.
+6. **It says which Node it needs, and runs on a matching one.**
+   - Today, the version lives in `.nvmrc`, `engines` or a version manager's own file, each read by some tools and not others. The script runs on whatever `node` is first on your `PATH`.
+7. **It doesn't care how Node is installed.** System package, nvm, fnm, Volta, mise, asdf, n, or no Node at all.
+   - Today, each version manager keeps its own Nodes and global packages. Switch versions and what you installed is gone.
+8. **It runs like any other program.** `./script.ts` on Linux and macOS, one short command on Windows.
+   - Today, `#!/usr/bin/env node` runs on any Node and can't install anything. Windows has no such line.
+9. **It runs on plain Node.** Node's own APIs, npm packages as they are, your npm settings (registries, auth). Not a different runtime.
+10. **Nothing else changes.** Only these scripts are affected. Other files, projects and editors behave as before.
+11. **Setup is one small step per machine, and easy to undo.**
+    - Ideally zero, because Node and TypeScript would do this. Until they do, whatever fills the gap should be easy to drop.
+12. **It works offline** once its packages have been downloaded.
 
-1. **The script is one file.** Nothing has to sit next to it to make it work: no `package.json`, no lockfile, no config, no `node_modules`, no compiled output. You can copy that one file to another machine and it still works.
-
-   *Today:* the first npm package adds a manifest, a lockfile and a `node_modules` folder.
-2. **It's written in TypeScript and runs as is.** No build step and no generated JavaScript.
-
-   *Today:* mostly solved. Node strips types on its own, as long as the code sticks to plain type annotations.
-3. **It can use any package from npm, and says which ones inside the file.** The file names the exact version of each package, so it gets the same packages on any machine, today or later. Exact, not a range: a range like `^6` lets a breaking change or a compromised release slip in on the next install without anyone choosing it. Pinned packages can still have vulnerabilities, like anything from npm, but nothing changes under the script unless you change the file.
-
-   *Today:* dependencies can only be declared in `package.json`, never in the script.
-4. **The editor understands it with no setup per script.** Open the file in VS Code and you get types for Node and for the packages it uses, errors and completion. Nothing to set up for each script or each folder. Completing package versions while typing is a bonus.
-
-   *Today:* a lone `.ts` file is full of errors until a `tsconfig.json` and `@types/node` are added next to it.
-5. **It can be typechecked from the command line,** for CI or a quick check without an editor.
-
-   *Today:* `tsc` wants a `tsconfig.json` or a long list of flags, plus the types installed somewhere it can find them.
-6. **The script says which Node version it needs,** and it runs on a Node that matches, whatever version happens to be active in your shell.
-
-   *Today:* the Node version lives in `.nvmrc`, `engines` or a version manager's own file, each read by some tools and not others. `engines` only warns. A script started from the command line runs on whichever `node` comes first on your `PATH`.
-7. **It doesn't matter how Node is installed on the machine.** From the system package manager, through nvm, fnm, Volta, mise, asdf or n, or not installed at all.
-
-   *Today:* each version manager keeps its own Node installs, with their own global packages, in its own place. Something installed for one Node is gone after switching to another.
-8. **It runs like any other program.** `./script.ts` on Linux and macOS, and one short command on Windows.
-
-   *Today:* a `#!/usr/bin/env node` first line works on Linux and macOS, but runs on any Node and can't install anything. Windows has no such line at all.
-9. **It runs on plain Node.** The real Node runtime with its own APIs, npm packages as they are, and your npm settings (registries, auth). Not a different runtime that behaves differently.
-
-   *Today:* Deno and Bun do much of this list, but switching runtimes to write a script is a big ask, and they aren't Node.
-10. **Nothing else on the machine changes.** Whatever makes this work only affects these scripts. Other files, projects, editors and tools behave exactly as before.
-
-    *Today:* the quick fixes are global ones, like a loader in `NODE_OPTIONS` or a different TypeScript for the whole editor, and they change things for everything else too.
-11. **Setting it up is one small step per machine, and easy to undo.** Ideally there'd be no step at all, because Node and TypeScript would do all this themselves. Until they do, whatever fills the gap should be easy to remove once they do.
-
-    *Today:* each script gets its own setup, every time.
-12. **It works offline** once the script's packages have been downloaded the first time.
-
-    *Today:* anything that fetches code when the script runs has to keep a copy somewhere, or the script stops working without a network.
-
-### Not goals
-
-Apps that span many files, libraries you publish, code bundled for the browser, and large production services. Those are better off as a proper project with a `package.json`.
+**Not goals:** apps with many files, published libraries, browser bundles, large production services. Those want a real project.
 
 ## Approaches that fall short
 
-Most of these are what people suggest first, plus a few tried while building node-x. The number after each one is the requirement it breaks.
+What people usually suggest, plus a few things tried while building node-x. The number is the requirement it breaks.
 
-- **A project per script** (`package.json`, `node_modules`, `tsconfig.json`). Works, but it's a folder and an install step, not a file (1). `engines` doesn't make anything run on the right Node (6).
+- **A project per script.** Works, but it's a folder and an install step (1), and `engines` only warns about the Node version (6).
 - **`npx` or `npm exec` on every run.** No editor types for the packages (4), and it runs on whatever Node is active (6).
 - **tsx or ts-node.** Solves running TypeScript, which Node now does on its own, and nothing else on the list (3, 4, 6).
 - **URL imports from a CDN like esm.sh.** Node doesn't load `https:` imports, so a loader is needed anyway, and the editor doesn't type them without setup (4). npm config and auth don't apply, and it depends on the CDN being up (9).
@@ -82,8 +51,8 @@ Most of these are what people suggest first, plus a few tried while building nod
 - **Deno or Bun.** Different runtimes with their own APIs and quirks (9). Deno comes closest on the rest.
 - **Pointing the editor's TypeScript at a custom build** for a whole window or workspace. Breaks projects that rely on their own TypeScript (10).
 - **A VS Code extension with its own language server.** A second TypeScript service running next to the editor's own, a lot of moving parts, and an install in every editor (11).
-- **A VS Code extension that only adds a TypeScript plugin.** It would keep working next to a project's own TypeScript, but it splits the fix in two: something to run the script and a separate editor extension, installed in every editor and published to every marketplace (11). Nobody wants to install a runtime fix and an editor fix separately. One setup should cover both.
-- **Version ranges or tags instead of exact versions** (`^6`, `latest`). A range is a standing invitation for a breaking change or a compromised release to slip in on the next install, and the same file means different things on different machines (3).
+- **A VS Code extension that only adds a TypeScript plugin.** Splits the fix in two: one thing to run the script, and a separate extension for every editor and marketplace (11). Nobody wants to install a runtime fix and an editor fix separately.
+- **Version ranges or tags** (`^6`, `latest`). The same file gets different packages on different machines, and a bad release gets in without anyone choosing it (3).
 
 ## A stopgap: node-x
 
