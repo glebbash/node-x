@@ -33,7 +33,7 @@ usage:
   node-x versions [--all] <package>                 list a package's versions, latest first
   node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
   node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
-  node-x clean                                      delete installed deps, TypeScript and the compile cache
+  node-x clean                                      delete installed deps and TypeScript
   node-x --version
 
 in a script:
@@ -87,7 +87,6 @@ fn real_main(args: Vec<String>) -> Result<ExitCode, String> {
                 paths::types_dir(),
                 paths::cache_root().join("typescript"),
                 paths::cache_root().join("check"),
-                paths::cache_root().join("compile"),
             ] {
                 if d.exists() {
                     fs::remove_dir_all(&d).map_err(|e| format!("removing {}: {e}", d.display()))?;
@@ -264,10 +263,6 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
     // The hook also runs for scripts without pins: it's what tells you that a
     // helper file can't have npm: imports of its own.
     cmd.arg("--import").arg(file_url(&hook_path()?));
-    // Node's compile cache, which on Node 24 also keeps the type-stripped
-    // output of .ts scripts: a .ts run drops from about 55ms to 30ms. The hook
-    // turns it on, unless you set NODE_COMPILE_CACHE yourself or turned it off.
-    cmd.env("NODE_X_COMPILE_CACHE", paths::cache_root().join("compile"));
     match &p.deps {
         Some(deps) => cmd.env("NODE_X_DEPS", deps),
         None => cmd.env_remove("NODE_X_DEPS"),

@@ -13,7 +13,7 @@ node-x versions chalk          # list a package's versions, latest first
 node-x node install 24         # get a Node 24 for scripts that ask for it
 node-x node list               # the Node installs node-x can see
 node-x setup vscode            # turn on the editor setup (--remove turns it off)
-node-x clean                   # delete installed packages and caches
+node-x clean                   # delete installed packages
 ```
 
 The first run of a script installs its packages, and every run after that starts right away. A package's install scripts run once, on that first run.
@@ -80,9 +80,7 @@ It always uses the newest TypeScript release, 7.x today, which node-x installs i
 3. It installs the pins with that Node's own npm into a hidden project in the cache, so `~/.npmrc`, registries and auth work the way they always do. Scripts with the same set of pins share it.
 4. It starts `node --import <hook> script.ts`. The hook maps `npm:name@version/sub/path` to that hidden project and leaves everything else to Node.
 
-The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. It holds the packages, Node builds, Node's types, what `node-x check` uses, and Node's compile cache. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages, TypeScript and the compile cache.
-
-Runs turn on Node's compile cache, so a script starts faster from the second run. On Node 24 it also keeps the type-stripped output of `.ts` files, which cuts a small `.ts` script's start from about 55ms to 30ms. It's skipped if you set `NODE_COMPILE_CACHE` yourself or turned it off with `NODE_DISABLE_COMPILE_CACHE=1`.
+The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. It holds the packages, Node builds, Node's types and what `node-x check` uses. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages and TypeScript.
 
 Packages with native addons, like `better-sqlite3`, only load on the Node major they were built for. Once one is built, a run on another major installs the same pins into a dir of its own, so a script works on Node 22 and 24 side by side. Pins without native parts keep sharing one install.
 
