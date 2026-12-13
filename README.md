@@ -76,6 +76,7 @@ No, once you have several files that each need their own packages, a library you
 
 ## More
 
+- [Why node-x](docs/why.md): what it's for, the requirements, and the approaches that fall short
 - [Guide](docs/guide.md): commands, the editor side, picking a Node version, limitations and development
 - [Examples](examples): [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts)
 
