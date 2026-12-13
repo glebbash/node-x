@@ -123,6 +123,8 @@ mkdir -p "$work/check/sub"
 printf "export const n = (): number => 1\n" > "$work/check/sub/helper.ts"
 printf "#!/usr/bin/env -S node-x\nimport { n } from './sub/helper.ts'\nconst x: number = n()\nconsole.log(x)\n" > "$work/check/good.ts"
 printf "const ignored: number = 'not a node-x script'\n" > "$work/check/plain.ts"
+# chalk 6 only has "exports", no "types" or "main"
+printf "#!/usr/bin/env -S node-x\nimport chalk from 'npm:chalk@6.0.1'\nconsole.log(chalk.green('world'))\n" > "$work/check/exports.ts"
 "$bin" check "$work/check"
 printf "#!/usr/bin/env -S node-x\nimport x from 'lodash'\nimport ms from 'npm:ms@2.1.3'\nconst s: string = n()\nconst t: number = ms('1s')\nconst u: number = ms(5)\nenum E { A }\nconsole.log(x, s, t, u, E)\nimport { n } from './sub/helper.ts'\n" > "$work/check/bad.ts"
 set +e; out="$("$bin" check "$work/check" 2>&1)"; code=$?; set -e

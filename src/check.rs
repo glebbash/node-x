@@ -58,6 +58,75 @@ fn types_name(pkg: &str) -> String {
     }
 }
 
+/// `paths` entries for one package, keyed by the subpath after
+/// `npm:name@version` ("" for the package itself). A `paths` target that's
+/// a folder makes tsc read `types` and `main` but never `exports`, so for a
+/// package with `exports` each entry point is mapped to its file, the way
+/// Node and the editor see it. @types come first when there are some: the
+/// package itself is JS only.
+fn package_paths(pkg: &Path, types: Option<&PathBuf>) -> Vec<(String, Vec<String>)> {
+    let exports = fs::read_to_string(pkg.join("package.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("exports").cloned());
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    let entries = match &exports {
+        Some(e) => export_entries(e),
+        None => vec![(".".into(), String::new()), ("./*".into(), "*".into())],
+    };
+    for (sub, target) in entries {
+        let sub = sub.trim_start_matches('.').to_string();
+        let mut targets = vec![];
+        if let Some(t) = types {
+            targets.push(if sub.is_empty() {
+                slash(t)
+            } else {
+                format!("{}{sub}", slash(t))
+            });
+        }
+        let target = target.trim_start_matches("./");
+        targets.push(if target.is_empty() {
+            slash(pkg)
+        } else {
+            format!("{}/{target}", slash(pkg))
+        });
+        out.push((sub, targets));
+    }
+    out
+}
+
+/// The entry points in a package's `exports`, as (subpath, file) pairs like
+/// (".", "./index.d.ts") or ("./*", "./lib/*.js"). Picks the condition a
+/// type checker wants: types, then import, node, default.
+fn export_entries(exports: &serde_json::Value) -> Vec<(String, String)> {
+    let subpaths = exports
+        .as_object()
+        .is_some_and(|o| o.keys().any(|k| k.starts_with('.')));
+    if !subpaths {
+        return pick_target(exports)
+            .map(|t| vec![(".".into(), t)])
+            .unwrap_or_default();
+    }
+    let mut out = vec![];
+    for (sub, value) in exports.as_object().into_iter().flatten() {
+        if let Some(t) = pick_target(value) {
+            out.push((sub.clone(), t));
+        }
+    }
+    out
+}
+
+fn pick_target(v: &serde_json::Value) -> Option<String> {
+    match v {
+        serde_json::Value::String(s) => Some(s.clone()),
+        serde_json::Value::Array(a) => a.iter().find_map(pick_target),
+        serde_json::Value::Object(o) => ["types", "import", "node", "default"]
+            .iter()
+            .find_map(|c| o.get(*c).and_then(pick_target)),
+        _ => None,
+    }
+}
+
 /// tsc wants forward slashes in tsconfig paths on every OS.
 fn slash(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
@@ -74,24 +143,11 @@ fn tsconfig(script: &Path, p: &crate::Prepared, node_types: &Path) -> serde_json
                 .join("types")
                 .join("node_modules")
                 .join(types_name(&pin.name));
-            // @types first when there are some: the package itself is JS only.
-            let mut dirs = vec![];
-            if types.is_dir() {
-                dirs.push(types);
-            }
-            dirs.push(pkg);
             let key = format!("npm:{}@{}", pin.name, pin.spec);
-            paths_map.insert(
-                key.clone(),
-                dirs.iter().map(|d| slash(d)).collect::<Vec<_>>().into(),
-            );
-            paths_map.insert(
-                format!("{key}/*"),
-                dirs.iter()
-                    .map(|d| format!("{}/*", slash(d)))
-                    .collect::<Vec<_>>()
-                    .into(),
-            );
+            let types_dir = types.is_dir().then_some(&types);
+            for (sub, targets) in package_paths(&pkg, types_dir) {
+                paths_map.insert(format!("{key}{sub}"), targets.into());
+            }
         }
     }
     // Anything else that isn't a path or a Node built-in would come from a
@@ -224,5 +280,70 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
             failed.join(", ")
         );
         Ok(ExitCode::from(1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn exports_only_package_maps_to_its_entry_file() {
+        // chalk 6: no types or main, only exports.
+        let e = json!({"types": "./source/index.d.ts", "default": "./source/index.js"});
+        assert_eq!(
+            export_entries(&e),
+            vec![(".".to_string(), "./source/index.d.ts".to_string())]
+        );
+    }
+
+    #[test]
+    fn exports_subpaths_and_patterns() {
+        let e = json!({
+            ".": {"import": {"types": "./a.d.ts", "default": "./a.js"}, "require": "./a.cjs"},
+            "./utils": "./lib/utils.js",
+            "./features/*": ["./lib/features/*.js"],
+            "./internal/*": null,
+        });
+        let mut got = export_entries(&e);
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                (".".to_string(), "./a.d.ts".to_string()),
+                (
+                    "./features/*".to_string(),
+                    "./lib/features/*.js".to_string()
+                ),
+                ("./utils".to_string(), "./lib/utils.js".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn package_paths_with_and_without_exports() {
+        let dir = std::env::temp_dir().join(format!("node-x-check-test-{}", std::process::id()));
+        let pkg = dir.join("pkg");
+        fs::create_dir_all(&pkg).unwrap();
+        fs::write(pkg.join("package.json"), r#"{"main": "index.js"}"#).unwrap();
+        let p = slash(&pkg);
+        assert_eq!(
+            package_paths(&pkg, None),
+            vec![
+                (String::new(), vec![p.clone()]),
+                ("/*".to_string(), vec![format!("{p}/*")]),
+            ]
+        );
+        fs::write(pkg.join("package.json"), r#"{"exports": "./src/index.js"}"#).unwrap();
+        let types = dir.join("types");
+        assert_eq!(
+            package_paths(&pkg, Some(&types)),
+            vec![(
+                String::new(),
+                vec![slash(&types), format!("{p}/src/index.js")]
+            )]
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
