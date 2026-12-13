@@ -28,7 +28,7 @@ usage:
   node-x --watch <script>                           rerun on save (new npm: imports get installed)
   node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
                                                     (install scripts wait for the first run)
-  node-x node install <range>                       download an official Node build into node-x's cache
+  node-x node install <range>                       download an official Node build ahead of time
   node-x node list                                  show the Node installs node-x can see
   node-x versions [--all] <package>                 list a package's versions, latest first
   node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
@@ -42,7 +42,6 @@ in a script:
 
 env:
   NODE_X_CACHE_DIR       where deps and downloaded Node builds go
-  NODE_X_DOWNLOAD_NODE=1 download a matching Node when none is installed
   NODE_X_NODE_MIRROR     Node download mirror (default https://nodejs.org/dist)
 ";
 
@@ -375,19 +374,7 @@ fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
         Some(r) => Some(NodeReq::parse(r)?),
         None => None,
     };
-    let node = match node::find(req.as_ref()) {
-        Ok(n) => n,
-        Err(e) => match &req {
-            Some(r) => {
-                eprintln!(
-                    "node-x: nothing installed fits Node {}, downloading it",
-                    r.raw
-                );
-                download::install(r)?
-            }
-            None => return Err(e),
-        },
-    };
+    let node = node::find(req.as_ref())?;
     install::ensure_node_types(&node, range.as_deref(), false)?;
     if !pins.is_empty() {
         let hash = script::pins_hash(&pins);
@@ -401,7 +388,7 @@ fn cmd_node(args: &[String]) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("install") => {
             let raw = args.get(1).ok_or("usage: node-x node install <range>")?;
-            let n = download::install(&NodeReq::parse(raw)?)?;
+            let n = download::install(download::Want::Range(&NodeReq::parse(raw)?), None)?;
             println!("{}", n.bin.display());
             Ok(ExitCode::SUCCESS)
         }

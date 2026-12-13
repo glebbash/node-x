@@ -1,8 +1,8 @@
 //! Finding a Node binary that fits `--node=<range>`.
 //!
 //! Order: node on PATH, then installs from version managers (read only),
-//! then builds node-x downloaded earlier, then a download if the user
-//! opted in with NODE_X_DOWNLOAD_NODE=1.
+//! then builds node-x downloaded earlier, then a download of an official
+//! build (the newest LTS when the script doesn't say).
 
 use crate::paths;
 use semver::{Version, VersionReq};
@@ -249,11 +249,11 @@ pub fn path_node() -> Option<NodeInstall> {
     })
 }
 
-pub fn find(req: Option<&NodeReq>) -> Result<NodeInstall, String> {
-    let on_path = path_node();
-    if let Some(n) = &on_path {
+/// An installed Node that fits `req`, without downloading anything.
+pub fn find_installed(req: Option<&NodeReq>) -> Option<NodeInstall> {
+    if let Some(n) = path_node() {
         if req.is_none_or(|r| r.matches(&n.version)) {
-            return Ok(n.clone());
+            return Some(n);
         }
     }
     let mut candidates: Vec<NodeInstall> = scan_installs()
@@ -261,27 +261,36 @@ pub fn find(req: Option<&NodeReq>) -> Result<NodeInstall, String> {
         .filter(|n| req.is_none_or(|r| r.matches(&n.version)))
         .collect();
     candidates.sort_by(|a, b| b.version.cmp(&a.version));
-    if let Some(best) = candidates.into_iter().next() {
-        return Ok(best);
+    candidates.into_iter().next()
+}
+
+/// A Node that fits `req`, downloading an official build into the cache when
+/// nothing installed does.
+pub fn find(req: Option<&NodeReq>) -> Result<NodeInstall, String> {
+    if let Some(n) = find_installed(req) {
+        return Ok(n);
     }
-    let want = req.map(|r| r.raw.as_str()).unwrap_or("any");
-    if env::var("NODE_X_DOWNLOAD_NODE").as_deref() == Ok("1") {
-        let r = match req {
-            Some(r) => r.clone(),
-            None => NodeReq::parse("*")?,
-        };
-        return crate::download::install(&r);
-    }
-    let have = match &on_path {
-        Some(n) => format!("node {} on PATH", n.version),
-        None => "no node on PATH".to_string(),
+    let got = match req {
+        Some(r) => crate::download::install(
+            crate::download::Want::Range(r),
+            Some(&format!("nothing installed fits {}", r.raw)),
+        ),
+        None => crate::download::install(
+            crate::download::Want::LatestLts,
+            Some("no Node installed, so the latest LTS"),
+        ),
     };
-    Err(format!(
-        "this script wants Node {want}, and I found {have} and nothing else that fits.\n\
-         Install one (for example `nvm install {want}`), or let node-x grab an official build:\n  \
-         node-x node install {want}\n\
-         (or set NODE_X_DOWNLOAD_NODE=1 to do that automatically)"
-    ))
+    got.map_err(|e| match req {
+        Some(r) => format!(
+            "this script wants Node {want}, nothing installed fits, and downloading it failed: {e}\n\
+             Install it with your version manager (for example `nvm install {want}`) or put it on your PATH.",
+            want = r.raw
+        ),
+        None => format!(
+            "no Node is installed, and downloading the latest LTS failed: {e}\n\
+             Install Node with your version manager or put it on your PATH."
+        ),
+    })
 }
 
 /// The npm that ships with this node, so installs match the runtime.

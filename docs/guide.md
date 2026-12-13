@@ -10,7 +10,7 @@ node-x --watch ./script.ts     # rerun on save, new imports get installed
 node-x cache ./script.ts       # install ahead of time
 node-x check .                 # typecheck every node-x script in a folder
 node-x versions chalk          # list a package's versions, latest first
-node-x node install 24         # get a Node 24 for scripts that ask for it
+node-x node install 24         # download a Node 24 ahead of time
 node-x node list               # the Node installs node-x can see
 node-x setup vscode            # turn on the editor setup (--remove turns it off)
 node-x clean                   # delete installed packages
@@ -45,7 +45,9 @@ In WSL or over SSH, run the installer there after the editor has connected once.
 
 ## Picking a Node version
 
-Put `--node=<version>` in the shebang, like `--node=24`. node-x uses your `node` if it fits, then looks at builds from nvm, fnm, Volta, mise, asdf or n. If nothing fits it tells you what to install, and `node-x node install 24` gets one for you. The editor does that on its own as soon as the shebang is there.
+Put `--node=<version>` in the shebang, like `--node=24`. node-x uses your `node` if it fits, then looks at builds from nvm, fnm, Volta, mise, asdf or n. If nothing fits, it downloads the newest official Node 24 into its cache and says so, and later runs reuse it. The editor does the same in the background as soon as the shebang is there. Without `--node`, any Node works, and if there's none at all it downloads the latest LTS.
+
+A Node you installed some other way counts if it's on your `PATH`. node-x only touches its own cache, never your version managers.
 
 Other flags in the shebang go to Node as is, like `--max-old-space-size=4096`.
 
@@ -76,11 +78,13 @@ It always uses the newest TypeScript release, 7.x today, which node-x installs i
 ## How a run works
 
 1. The binary reads the shebang and the `npm:` imports.
-2. It picks a Node that fits `--node`, from your `PATH`, a version manager, or its own downloads.
+2. It picks a Node that fits `--node`, from your `PATH`, a version manager, or its own downloads, and downloads one if nothing fits.
 3. It installs the pins with that Node's own npm into a hidden project in the cache, so `~/.npmrc`, registries and auth work the way they always do. Scripts with the same set of pins share it.
 4. It starts `node --import <hook> script.ts`. The hook maps `npm:name@version/sub/path` to that hidden project and leaves everything else to Node.
 
 The cache is in `~/.cache/node-x` on Linux, `~/Library/Caches/node-x` on macOS and `%LOCALAPPDATA%\node-x\cache` on Windows. It holds the packages, Node builds, Node's types and what `node-x check` uses. `NODE_X_CACHE_DIR` moves it, and `node-x clean` deletes the installed packages and TypeScript.
+
+Packages with native addons, like `better-sqlite3`, only load on the Node major they were built for. Once one is built, a run on another major installs the same pins into a dir of its own, so a script works on Node 22 and 24 side by side. Pins without native parts keep sharing one install.
 
 ## Development
 

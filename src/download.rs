@@ -1,8 +1,10 @@
-//! Opt-in download of an official Node build into node-x's own cache.
+//! Downloading an official Node build into node-x's own cache, when nothing
+//! installed fits a script or `node-x node install` asks for one.
 //! Nothing outside that cache is touched.
 
 use crate::node::{parse_version, NodeInstall, NodeReq};
 use crate::paths;
+use semver::Version;
 use sha2::{Digest, Sha256};
 use std::env;
 use std::fs;
@@ -49,7 +51,38 @@ fn get(url: &str) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-pub fn install(req: &NodeReq) -> Result<NodeInstall, String> {
+/// What to download: the newest release in a range, or the newest LTS when
+/// a script doesn't say which Node it wants.
+pub enum Want<'a> {
+    Range(&'a NodeReq),
+    LatestLts,
+}
+
+/// The newest stable release in `index.json` that has a build for this
+/// platform and fits `want`.
+fn pick_version(index: &serde_json::Value, file_key: &str, want: &Want) -> Option<Version> {
+    let mut best: Option<Version> = None;
+    for rel in index.as_array().into_iter().flatten() {
+        let Some(v) = rel["version"].as_str().and_then(parse_version) else {
+            continue;
+        };
+        let has_file = rel["files"]
+            .as_array()
+            .is_some_and(|f| f.iter().any(|x| x.as_str() == Some(file_key)));
+        let fits = match want {
+            Want::Range(r) => r.matches(&v),
+            Want::LatestLts => rel["lts"].is_string(),
+        };
+        if has_file && v.pre.is_empty() && fits && best.as_ref().is_none_or(|b| &v > b) {
+            best = Some(v);
+        }
+    }
+    best
+}
+
+/// Downloads a Node into the cache, or returns the one already there.
+/// `why` goes on the "downloading" line, like "nothing installed fits 24".
+pub fn install(want: Want, why: Option<&str>) -> Result<NodeInstall, String> {
     let (os, arch) = platform()?;
     let file_key = match os {
         "darwin" => format!("osx-{arch}-tar"),
@@ -59,19 +92,10 @@ pub fn install(req: &NodeReq) -> Result<NodeInstall, String> {
     let base = mirror();
     let index: serde_json::Value = serde_json::from_slice(&get(&format!("{base}/index.json"))?)
         .map_err(|e| format!("bad index.json: {e}"))?;
-    let mut best = None;
-    for rel in index.as_array().into_iter().flatten() {
-        let Some(v) = rel["version"].as_str().and_then(parse_version) else {
-            continue;
-        };
-        let has_file = rel["files"]
-            .as_array()
-            .is_some_and(|f| f.iter().any(|x| x.as_str() == Some(file_key.as_str())));
-        if has_file && v.pre.is_empty() && req.matches(&v) && best.as_ref().is_none_or(|b| &v > b) {
-            best = Some(v);
-        }
-    }
-    let version = best.ok_or_else(|| format!("no official Node release matches {}", req.raw))?;
+    let version = pick_version(&index, &file_key, &want).ok_or_else(|| match &want {
+        Want::Range(r) => format!("no official Node release matches {}", r.raw),
+        Want::LatestLts => "no official Node LTS release for this platform".to_string(),
+    })?;
     let dest = paths::node_dir().join(format!("v{version}"));
     let bin = if os == "win" {
         dest.join("node.exe")
@@ -89,7 +113,8 @@ pub fn install(req: &NodeReq) -> Result<NodeInstall, String> {
     let ext = if os == "win" { "zip" } else { "tar.gz" };
     let stem = format!("node-v{version}-{os}-{arch}");
     let name = format!("{stem}.{ext}");
-    eprintln!("node-x: downloading Node {version} from {base}");
+    let why = why.map(|w| format!(" ({w})")).unwrap_or_default();
+    eprintln!("node-x: downloading Node {version}{why}");
     let sums =
         String::from_utf8_lossy(&get(&format!("{base}/v{version}/SHASUMS256.txt"))?).to_string();
     let want = sums
@@ -146,4 +171,41 @@ fn extract(data: &[u8], ext: &str, into: &Path) -> Result<(), String> {
     }
     #[allow(unreachable_code)]
     Err("zip archives are only used on Windows".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pick_version, Want};
+    use crate::node::NodeReq;
+
+    #[test]
+    fn picks_a_release_for_this_platform() {
+        let index = serde_json::json!([
+            { "version": "v25.1.0", "lts": false, "files": ["linux-x64"] },
+            { "version": "v24.25.0-rc.1", "lts": "Krypton", "files": ["linux-x64"] },
+            { "version": "v24.24.0", "lts": "Krypton", "files": ["linux-x64"] },
+            { "version": "v24.23.0", "lts": "Krypton", "files": ["linux-x64"] },
+            { "version": "v22.24.0", "lts": "Jod", "files": ["linux-x64", "osx-arm64-tar"] },
+        ]);
+        let pick = |key, want| pick_version(&index, key, &want).map(|v| v.to_string());
+        let r22 = NodeReq::parse("22").unwrap();
+        let r24 = NodeReq::parse("24").unwrap();
+        assert_eq!(
+            pick("linux-x64", Want::LatestLts).as_deref(),
+            Some("24.24.0")
+        );
+        assert_eq!(
+            pick("linux-x64", Want::Range(&r24)).as_deref(),
+            Some("24.24.0")
+        );
+        assert_eq!(
+            pick("osx-arm64-tar", Want::LatestLts).as_deref(),
+            Some("22.24.0")
+        );
+        assert_eq!(pick("osx-arm64-tar", Want::Range(&r24)), None);
+        assert_eq!(
+            pick("linux-x64", Want::Range(&r22)).as_deref(),
+            Some("22.24.0")
+        );
+    }
 }

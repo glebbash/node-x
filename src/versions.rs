@@ -143,7 +143,8 @@ fn fetch_direct(name: &str) -> Fetched {
 
 /// Through npm itself, for registries that need its auth or config.
 fn fetch_npm(name: &str) -> Fetched {
-    let Ok(node) = node::find(None) else {
+    // Only a lookup, so no Node download for it.
+    let Some(node) = node::find_installed(None) else {
         return Fetched::Failed("no Node install found to run npm with".into());
     };
     let Some(cli) = npm_cli(&node) else {
@@ -152,7 +153,9 @@ fn fetch_npm(name: &str) -> Fetched {
     let out = Command::new(&node.bin)
         .arg(cli)
         .args(["view", name, "versions", "dist-tags", "--json"])
-        .args(["--loglevel=error"])
+        // A lookup, not an install: npm's default retries take about 70s to
+        // give up when offline, and the editor waits on this.
+        .args(["--loglevel=error", "--fetch-retries=0"])
         .env("npm_config_update_notifier", "false")
         .stdin(Stdio::null())
         .output();
