@@ -2,7 +2,7 @@
 
 A script should be one file you write and run. In Node, one npm package turns it into a project, and without a `tsconfig.json` the editor paints the whole file red.
 
-Below: what fixing that takes, what doesn't work, and node-x, a stopgap unless Node and TypeScript ever do this themselves. If something else ticks every box, show me.
+Below: what fixing that takes, what doesn't work, and node-x, a makeshift fix for as long as Node and TypeScript don't do this themselves.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ The number is the requirement it breaks.
 - **An extension with its own language server.** A second TypeScript service, lots of moving parts, and an install in every editor (11).
 - **An extension that only adds a TypeScript plugin.** Splits the fix in two: one install to run the script, another in every editor and marketplace. I don't think anyone wants two fixes for one problem (11).
 
-## A stopgap: node-x
+## A makeshift fix: node-x
 
 [node-x](../README.md) is a patch over Node and TypeScript, built to feel like what they should have shipped long ago. If they ever do, it should be easy to drop. It's a small program that reads the script's first line and its imports, picks or downloads a matching Node, installs the packages, and runs the script on plain Node. A script looks like this:
 
