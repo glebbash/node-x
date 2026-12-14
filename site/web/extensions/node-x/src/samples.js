@@ -69,7 +69,6 @@ console.log(\`saved \${rows.length} cities to summary.json\`)
   ) + '\n',
 
   'sketch.ts': `#!/usr/bin/env -S node-x --web
-// Browser code: press Run at the top right to see it in a preview tab. It reruns when you save.
 import { createNoise3D } from 'npm:simplex-noise@4.0.3'
 
 const canvas = document.createElement('canvas')

@@ -176,7 +176,7 @@ section + section { border-top: 1px solid var(--line); }
 }
 
 .folder { display: flex; flex-wrap: wrap; gap: 6px; font: 12.5px var(--mono); align-items: center; min-height: 28px; }
-.folder::before { content: "folder:"; color: var(--muted); font-family: var(--sans); font-size: 13px; margin-right: 2px; }
+.folder::before { content: "files:"; color: var(--muted); font-family: var(--sans); font-size: 13px; margin-right: 2px; }
 .folder .file { padding: 2px 8px; border-radius: 5px; background: var(--code-bg); }
 .folder .file.new { animation: pop 0.35s ease-out; }
 @keyframes pop { from { transform: scale(0.7); opacity: 0; } }
