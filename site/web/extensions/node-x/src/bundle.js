@@ -88,7 +88,7 @@ function target(t, star, conditions) {
   return undefined
 }
 
-export async function bundle({ fs, entry, depsDir, platform, cwd }) {
+export async function bundle({ fs, entry, depsDir, depsFor = async () => undefined, platform, cwd }) {
   await ready
   const read = (p) => fs.read(p)
   const isFile = (p) => fs.has(p) && !fs.isDir(p)
@@ -173,20 +173,31 @@ export async function bundle({ fs, entry, depsDir, platform, cwd }) {
   const plugin = {
     name: 'node-x',
     setup(build) {
-      build.onResolve({ filter: /.*/ }, (a) => {
+      build.onResolve({ filter: /.*/ }, async (a) => {
         const spec = a.path
         if (a.kind === 'entry-point') return { path: entry, namespace: 'scratch' }
         const from = a.importer ? parent(a.importer) : cwd
         if (spec.startsWith('npm:')) {
-          if (inDeps(a.importer)) return fail(`"${spec}" inside an npm package`)
-          if (a.importer !== entry) {
+          if (inDeps(a.importer)) {
             return fail(
-              `${rel(a.importer)} imports "${spec}", but npm: imports only work in the script you run (${rel(entry).split('/').pop()}).`,
+              `${rel(a.importer)} imports "${spec}", but it's part of an npm package. npm: imports only work in node-x scripts, not in the packages they use.`,
             )
           }
-          if (!depsDir) return fail(`${spec} isn't installed. Write it as a plain string literal in ${rel(entry)} so node-x can find it.`)
+          let dir = depsDir
+          if (a.importer !== entry) {
+            const d = await depsFor(a.importer)
+            if (!d) {
+              return fail(
+                `${rel(a.importer)} imports "${spec}", but it isn't a node-x script, so nothing installs its packages. ` +
+                  `Start it with a node-x shebang (#!/usr/bin/env -S node-x) to give it its own, or move the import into ${rel(entry).split('/').pop()}.`,
+              )
+            }
+            if (d.error) return fail(d.error)
+            dir = d.dir
+          }
+          if (!dir) return fail(`${spec} isn't installed. Write it as a plain string literal in ${rel(a.importer)} so node-x can find it.`)
           const { name, sub } = npmParts(spec.slice(4))
-          const r = inPackage(`${depsDir}/node_modules/${name}`, sub ? './' + sub : '.', conditionsFor(a.kind))
+          const r = inPackage(`${dir}/node_modules/${name}`, sub ? './' + sub : '.', conditionsFor(a.kind))
           if (!r) return fail(`can't find "${sub ? name + '/' + sub : name}" in the installed ${name}`)
           return r === 'empty' ? { path: spec, namespace: 'empty' } : { path: r, namespace: 'scratch' }
         }

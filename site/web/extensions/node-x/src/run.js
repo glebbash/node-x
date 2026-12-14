@@ -59,7 +59,27 @@ export async function prepare({ fs, core, file, mode, platform = 'node', term })
     )
     return null
   }
-  const out = await bundle({ fs, entry: file, depsDir, platform, cwd: platform === 'node' ? term.cwd : ROOT })
+  // node-x scripts the entry imports by path get their own pins, installed when the bundler gets to them.
+  // undefined: not a node-x script.
+  const scripts = new Map()
+  const depsFor = (path) => {
+    if (!scripts.has(path)) scripts.set(path, scriptDeps(path))
+    return scripts.get(path)
+  }
+  const scriptDeps = async (path) => {
+    if (mode !== 'node-x') return undefined
+    const bytes = fs.read(path)
+    const sub = bytes ? core.analyze(new TextDecoder().decode(bytes)) : null
+    if (!sub?.nodeX) return undefined
+    if (sub.error) return { error: `${rel(path)}: ${sub.error}` }
+    if (!sub.pins.length) return { dir: null }
+    try {
+      return { dir: await ensureDeps(fs, sub.pins, sub.hash, (msg) => term.err(dim(`node-x: ${msg}`) + '\n')) }
+    } catch (e) {
+      return { error: e.message }
+    }
+  }
+  const out = await bundle({ fs, entry: file, depsDir, depsFor, platform, cwd: platform === 'node' ? term.cwd : ROOT })
   if (out.errors) {
     for (const e of out.errors) term.err((mode === 'node-x' && !/^\S+:\d+:\d+: /.test(e) ? 'node-x: ' : '') + e + '\n')
     return null
