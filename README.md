@@ -30,10 +30,12 @@ The package versions are in the imports and the Node version is in the shebang, 
 ## Install
 
 ```sh
-curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
+curl -fsSL https://node-x.dev/install.sh | bash
 ```
 
-Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
+Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). The site serves [`install.sh`](install.sh) from main, so `curl -fsSL https://raw.githubusercontent.com/glebbash/node-x/main/install.sh | bash` does the same thing. Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
+
+Or try it first in the [playground](https://node-x.dev/play/), VS Code in your browser.
 
 ## Why not just _?
 
