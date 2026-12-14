@@ -1,4 +1,4 @@
-// Builds the playground (VS Code in the browser with node-x scripts) into dist/play.
+// Builds the playground (VS Code in the browser with node-x scripts) into dist/web.
 // Modeled on the LO playground (github.com/glebbash/LO, extras/playground): the same VS Code web build and the same
 // trick for a persistent scratch workspace, with a node-x runtime instead of a wasm one.
 import { execFileSync } from 'node:child_process';

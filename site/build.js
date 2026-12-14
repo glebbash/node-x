@@ -1,7 +1,7 @@
 // Builds node-x.dev into dist/ and serves it locally.
 //
 //   node build.js            landing page, install.sh and the playground
-//   node build.js --no-play  landing page and install.sh only (fast)
+//   node build.js --no-web  landing page and install.sh only (fast)
 //   node build.js serve [port]
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,10 +16,10 @@ const [command, ...rest] = process.argv.slice(2);
 if (command === 'serve') {
   serve(Number(rest[0] ?? 8080));
 } else {
-  await build({ play: !process.argv.includes('--no-play') });
+  await build({ web: !process.argv.includes('--no-web') });
 }
 
-async function build({ play }) {
+async function build({ web }) {
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
@@ -28,9 +28,9 @@ async function build({ play }) {
   // The installer is served from the site, straight from the repo.
   fs.copyFileSync(path.join(REPO_ROOT, 'install.sh'), path.join(DIST, 'install.sh'));
 
-  if (play) {
-    const { buildPlayground } = await import('./play/build.js');
-    await buildPlayground(path.join(DIST, 'play'));
+  if (web) {
+    const { buildPlayground } = await import('./web/build.js');
+    await buildPlayground(path.join(DIST, 'web'));
   }
   console.log('built ->', DIST);
 }

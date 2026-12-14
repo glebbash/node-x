@@ -1,4 +1,4 @@
-// node-x's own script rules (src/script.rs compiled to wasm, see site/play/core).
+// node-x's own script rules (src/script.rs compiled to wasm, see site/web/core).
 // Works in the extension host and, with loadSync, in the TypeScript server worker.
 
 const enc = new TextEncoder()

@@ -35,7 +35,7 @@ curl -fsSL https://node-x.dev/install.sh | bash
 
 Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
 
-Or try it first in the [playground](https://node-x.dev/play/), VS Code in your browser.
+Or try it first in the [playground](https://node-x.dev/web/), VS Code in your browser.
 
 ## Why not just _?
 

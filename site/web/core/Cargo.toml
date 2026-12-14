@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 description = "node-x's script parsing (src/script.rs) as a small wasm module for the browser playground"
 
-# Not part of the node-x build: built for wasm32-unknown-unknown by site/play/build.js.
+# Not part of the node-x build: built for wasm32-unknown-unknown by site/web/build.js.
 [workspace]
 
 [lib]

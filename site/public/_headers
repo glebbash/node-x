@@ -2,7 +2,7 @@
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
 
-/play/*
+/web/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: cross-origin
