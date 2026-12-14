@@ -185,6 +185,23 @@ if (process.env.NODE_X_BIN) {
   check(!diag.body.some((d) => d.code === 2307), 'late-run.ts: resolved after a plain run' + diag.body.map((d) => '\n    ' + d.text).join(''))
 }
 
+// Expanding the hover on some module names crashes TypeScript 5.9 and 6
+// (chalk's is one). The plugin falls back to a smaller hover instead.
+if (process.env.NODE_X_BIN) {
+  const file = path.join(path.dirname(plain), 'hover.ts')
+  const src = '#!/usr/bin/env -S node-x\nimport chalk from "npm:chalk@6.0.1"\nconsole.log(chalk.green("hi"))\n'
+  fs.writeFileSync(file, src)
+  const { execFileSync } = await import('node:child_process')
+  execFileSync(process.env.NODE_X_BIN, ['cache', file], { stdio: 'ignore' })
+  notify('open', { file })
+  await request('semanticDiagnosticsSync', { file })
+  const at = posOf(src, 'npm:chalk')
+  for (const verbosityLevel of [0, 1, 2]) {
+    const quick = await request('quickinfo', { file, ...at, verbosityLevel })
+    check(quick.success && !!quick.body, `hover.ts: hover on the chalk import at level ${verbosityLevel}` + (quick.success ? '' : ': ' + String(quick.message).split('\n')[0]))
+  }
+}
+
 // A plain helper (no node-x shebang) that a node-x script imports can't have npm: imports of its own.
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-helper-'))
