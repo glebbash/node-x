@@ -1,8 +1,9 @@
 #!/usr/bin/env -S node-x --node=24
 // Usage:
 //   ./build.ts              // landing page, install.sh and node-x web
-//   ./build.ts serve [port] // start a server for local dev
+//   ./build.ts serve [port] // start a server for local dev, rebuilding on changes
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -19,6 +20,7 @@ async function main() {
   if (command === "serve") {
     await build();
     serve(Number(rest[0] ?? 8080));
+    watch();
   } else {
     await build();
   }
@@ -59,8 +61,6 @@ function serve(port: number) {
     ".woff2": "font/woff",
     ".sh": "text/plain; charset=utf-8",
   };
-  const rules = parseHeaders(path.join(DIST, "_headers"));
-
   http
     .createServer((req, res) => {
       const pathname = decodeURIComponent(
@@ -71,7 +71,7 @@ function serve(port: number) {
         return res.writeHead(403).end();
       }
 
-      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+      if (fs.statSync(file, { throwIfNoEntry: false })?.isDirectory()) {
         if (!pathname.endsWith("/")) {
           return res.writeHead(301, { Location: pathname + "/" }).end();
         }
@@ -88,7 +88,7 @@ function serve(port: number) {
         TYPES[path.extname(file)] ?? "application/octet-stream",
       );
 
-      for (const rule of rules) {
+      for (const rule of parseHeaders(path.join(DIST, "_headers"))) {
         if (rule.match.test(pathname)) {
           for (const [k, v] of rule.headers) {
             res.setHeader(k, v);
@@ -96,7 +96,10 @@ function serve(port: number) {
         }
       }
 
-      fs.createReadStream(file).pipe(res);
+      // a rebuild can remove the file at any moment
+      fs.createReadStream(file)
+        .on("error", () => res.destroy())
+        .pipe(res);
     })
     .listen(port, () => console.log(`http://localhost:${port}`));
 }
@@ -131,4 +134,47 @@ function parseHeaders(file: string): Rule[] {
   }
 
   return rules;
+}
+
+/**
+ * Rebuilds when a source changes, in a new process so that edits to web/build.ts apply too. Polls, because recursive
+ * fs.watch on Linux misses changes.
+ */
+function watch() {
+  // not all of site/: the build writes to dist/, .cache/ and web/core/target/
+  const sources = [
+    "src/**",
+    "public/**",
+    "web/{src,extensions,core/src}/**",
+    "build.ts",
+    "web/{build.ts,config.json}",
+    "../{install.sh,src/script.rs}",
+  ];
+  const snapshot = () =>
+    fs
+      // the build writes script.wasm itself
+      .globSync(sources, { cwd: ROOT, exclude: ["**/script.wasm"] })
+      .map((file) => {
+        const stat = fs.statSync(path.join(ROOT, file), {
+          throwIfNoEntry: false,
+        });
+        return `${file} ${stat?.mtimeMs}`;
+      })
+      .join("\n");
+
+  let built = snapshot();
+  const poll = () => {
+    const current = snapshot();
+    if (current === built) {
+      setTimeout(poll, 500);
+      return;
+    }
+
+    built = current;
+    const script = url.fileURLToPath(import.meta.url);
+    spawn(process.execPath, [...process.execArgv, script], {
+      stdio: "inherit",
+    }).on("exit", () => setTimeout(poll, 500));
+  };
+  poll();
 }

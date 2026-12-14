@@ -6,7 +6,7 @@ browser version, node-x web, at `/web/`.
 ```sh
 cd site
 ./build.ts             # builds into site/dist
-./build.ts serve       # builds, then serves dist on http://localhost:8080 with the _headers applied
+./build.ts serve       # builds, then serves dist on http://localhost:8080 with the _headers applied, rebuilds on changes
 node-x check build.ts  # typechecks the build scripts
 ```
 
