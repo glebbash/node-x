@@ -1,6 +1,8 @@
 import { create, commands, URI } from '/web/vscode/out/vs/workbench/workbench.web.main.internal.js';
 
 const cfg = await (await fetch('/web/web-config.json', { cache: 'no-cache' })).json();
+// The starting point of a new visitor: settings and UI state, exported from VS Code (see the site README).
+const profileText = await (await fetch('/web/web.code-profile', { cache: 'no-cache' })).text();
 const origin = { scheme: location.protocol.slice(0, -1), authority: location.host };
 
 if (!self.crossOriginIsolated) {
@@ -51,6 +53,7 @@ create(document.body, {
     'terminal.integrated.initialHint': false,
     'workbench.tips.enabled': false,
   },
+  profile: { name: 'node-x web', contents: profileText },
   windowIndicator: { label: 'node-x web', tooltip: 'About node-x web', command: 'node-x.about' },
   commands: [
     {

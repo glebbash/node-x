@@ -41,11 +41,12 @@ per-file limit.
 VS Code in the browser (the github1s build of Code - OSS) with one extension of ours, in `web/extensions/node-x`:
 
 - a file system saved in IndexedDB, with a few sample scripts;
-- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node`, `node-x`, `./script.ts`, `web file.ts`, ...), and a Run button on top of any file with a node-x shebang;;
+- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node-x`, `./script.ts`, `web file.ts`, ...), and a Run button on top of any file with a node-x shebang;
 - `npm:` imports installed from the npm registry and cached in the browser, then bundled with esbuild-wasm;
 - scripts run in a worker with a subset of Node's APIs: `process`, `console`, `fs` (sync and promises, on the
   files saved in the browser), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`;
-- browser code (a `#!/usr/bin/env -S node-x --web` shebang, or `web file.ts`) runs in a preview tab with a DOM and a canvas;
+- browser code (a `#!/usr/bin/env -S node-x --web` shebang, or `web file.ts`) runs in a preview tab left of the editor,
+  like a process in the terminal that started it: its console goes there, Ctrl+C closes the tab, closing the tab ends it;
 - a TypeScript server plugin that gives `npm:` imports and Node their types.
 
 What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.
@@ -57,3 +58,12 @@ committed `web/extensions/node-x/core/script.wasm`, which is what happens on Clo
 changing `src/script.rs`.
 
 Versions of the downloaded parts are in `web/config.json`.
+
+### Default profile
+
+`web/src/web.code-profile` is what a new visitor starts with: settings and UI state (hidden buttons and views,
+panel layout), taken from the LO playground's profile. To change it, set node-x web up the way you want, run
+**Preferences: Export Profile...** with Settings and UI State, save it into the workspace, download it and replace the
+file. Drop `recently.opened` and the command palette history from `globalState`. A profile only applies to a browser
+without saved state, so test it in a private window; renaming it (in `web/src/main.js` and in the file) gives everybody a
+fresh one.
