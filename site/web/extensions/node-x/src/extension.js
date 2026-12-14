@@ -6,7 +6,7 @@ import { initEsbuild } from './bundle.js'
 import { setRuntime } from './run.js'
 import { openShell, Shell } from './shell.js'
 import { rel } from './run.js'
-import { ensureDeps, ensureNodeTypes, typesPending, depsDir, nodeTypesDir, READY } from './install.js'
+import { ensureDeps, ensureNodeTypes, typesPending, depsDir, nodeTypesDir, READY, installedBefore } from './install.js'
 import { reloadIfRunning } from './web.js'
 import { activateGit } from './git.js'
 
@@ -145,16 +145,18 @@ export async function activate(ctx) {
     clearTimeout(timers.get(doc.uri.path))
     timers.set(
       doc.uri.path,
-      setTimeout(() => {
+      setTimeout(async () => {
         const info = core.analyze(doc.getText())
         const work = []
         const names = []
+        // Only what has to come from npm: an install from an earlier visit comes back from the browser's cache.
+        const downloads = async (dir) => !fs.has(`${dir}/${READY}`) && !(await installedBefore(dir))
         if (info.nodeX) {
-          if (!fs.has(`${nodeTypesDir}/${READY}`)) names.push('Node types')
+          if (await downloads(nodeTypesDir)) names.push('Node types')
           work.push(ensureNodeTypes(fs))
         }
         if (!info.error && info.pins.length) {
-          if (!fs.has(`${depsDir(info.hash)}/${READY}`)) names.unshift(...info.pins.map((p) => `${p.name}@${p.spec}`))
+          if (await downloads(depsDir(info.hash))) names.unshift(...info.pins.map((p) => `${p.name}@${p.spec}`))
           // Some packages have their types in a separate @types package, wait for those too.
           work.push(ensureDeps(fs, info.pins, info.hash).then((dir) => typesPending.get(dir)))
         }

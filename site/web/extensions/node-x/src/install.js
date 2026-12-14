@@ -66,6 +66,51 @@ async function tarball(url) {
   return bytes
 }
 
+// What each finished install unpacked (folder and tarball for every package), so the next visit puts the same
+// tree back from the cached tarballs without asking the registry again. A pin set's folder name is a hash of its
+// exact pins, so it always means the same install.
+const INSTALLS = 'node-x-installs'
+const installKey = (dir) => `https://node-x.invalid/installs${dir}`
+async function savedInstall(dir) {
+  try {
+    const hit = await (await caches.open(INSTALLS)).match(installKey(dir))
+    return hit ? await hit.json() : null
+  } catch {
+    return null
+  }
+}
+async function saveInstall(dir, record) {
+  try {
+    await (await caches.open(INSTALLS)).put(installKey(dir), new Response(JSON.stringify(record)))
+  } catch {
+    // no Cache Storage, the next visit installs again
+  }
+}
+/** Was this folder installed on an earlier visit, so it comes back without downloads? */
+export async function installedBefore(dir) {
+  return !!(await savedInstall(dir))
+}
+/** Puts an earlier install back from the cache. False if anything it needs isn't there anymore. */
+async function restoreInstall(fs, dir) {
+  const record = await savedInstall(dir)
+  if (!record) return false
+  let cache
+  try {
+    cache = await caches.open('node-x-npm')
+  } catch {
+    return false
+  }
+  const hits = await Promise.all(record.unpacked.map(([, url]) => cache.match(url)))
+  if (hits.some((h) => !h)) return false
+  await Promise.all(
+    hits.map(async (h, i) => {
+      for (const [rel, data] of untar(await gunzip(new Uint8Array(await h.arrayBuffer())))) fs.put(`${record.unpacked[i][0]}/${rel}`, data)
+    }),
+  )
+  if (record.lock) fs.put(`${dir}/node_modules/.package-lock-node-x`, enc.encode(record.lock))
+  return true
+}
+
 async function gunzip(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
   return new Uint8Array(await new Response(stream).arrayBuffer())
@@ -134,6 +179,7 @@ async function installTree(fs, dir, roots, log) {
   const placed = new Map([['', new Map()]])
   const queue = []
   const downloads = []
+  const unpacked = [] // [folder, tarball URL]
   let count = 0
 
   const findUp = (from, name) => {
@@ -173,6 +219,7 @@ async function installTree(fs, dir, roots, log) {
     const own = `${loc ? loc + '/' : ''}node_modules/${alias}`
     placed.set(own, new Map())
     count++
+    unpacked.push([path, meta.dist.tarball])
     downloads.push(
       tarball(meta.dist.tarball).then(async (tgz) => {
         for (const [rel, data] of untar(await gunzip(tgz))) fs.put(`${path}/${rel}`, data)
@@ -204,8 +251,16 @@ async function installTree(fs, dir, roots, log) {
     for (const [alias, real, range, opt] of wanted) await place(own, alias, real, range, opt)
   }
   await Promise.all(downloads)
-  fs.put(`${nm}/.package-lock-node-x`, enc.encode(JSON.stringify(Object.fromEntries(placed.get('')))))
-  return [...placed.get('').keys()]
+  const lock = JSON.stringify(Object.fromEntries(placed.get('')))
+  fs.put(`${nm}/.package-lock-node-x`, enc.encode(lock))
+  return { unpacked, lock }
+}
+
+/** Installs into `dir` unless an earlier visit's install of it can be put back from the cache. */
+async function installOnce(fs, dir, roots, log) {
+  if (await restoreInstall(fs, dir)) return
+  log?.()
+  await saveInstall(dir, await installTree(fs, dir, await roots()))
 }
 
 const typesName = (pkg) => (pkg.startsWith('@') ? `@types/${pkg.slice(1).replace('/', '__')}` : `@types/${pkg}`)
@@ -238,12 +293,11 @@ export function ensureDeps(fs, pins, hash, log) {
   const dir = depsDir(hash)
   if (fs.has(`${dir}/${READY}`)) return Promise.resolve(dir)
   return once(dir, async () => {
-    log?.(`installing ${pins.map((p) => `${p.name}@${p.spec}`).join(', ')}`)
-    await installTree(
+    await installOnce(
       fs,
       dir,
-      pins.map((p) => [p.name, p.spec]),
-      log,
+      async () => pins.map((p) => [p.name, p.spec]),
+      () => log?.(`installing ${pins.map((p) => `${p.name}@${p.spec}`).join(', ')}`),
     )
     fs.put(`${dir}/${READY}`, new Uint8Array())
     // Types for packages that don't ship their own, best effort and in the background.
@@ -258,6 +312,13 @@ export function ensureDeps(fs, pins, hash, log) {
 }
 
 async function ensureTypes(fs, dir, pins) {
+  const tdir = `${dir}/types`
+  // Which @types packages, decided once and then restored with the rest.
+  await installOnce(fs, tdir, () => typesWanted(fs, dir, pins))
+  fs.put(`${tdir}/${READY}`, new Uint8Array())
+}
+
+async function typesWanted(fs, dir, pins) {
   const want = []
   for (const p of pins) {
     if (p.name.startsWith('@types/') || hasTypes(fs, `${dir}/node_modules/${p.name}`)) continue
@@ -271,16 +332,14 @@ async function ensureTypes(fs, dir, pins) {
       // no @types package
     }
   }
-  const tdir = `${dir}/types`
-  if (want.length) await installTree(fs, tdir, want)
-  fs.put(`${tdir}/${READY}`, new Uint8Array())
+  return want
 }
 
 /** @types/node for node-x web's Node, for the editor. */
 export function ensureNodeTypes(fs) {
   if (fs.has(`${nodeTypesDir}/${READY}`)) return Promise.resolve(nodeTypesDir)
   return once(nodeTypesDir, async () => {
-    await installTree(fs, nodeTypesDir, [['@types/node', NODE_TYPES]])
+    await installOnce(fs, nodeTypesDir, async () => [['@types/node', NODE_TYPES]])
     fs.put(`${nodeTypesDir}/${READY}`, new Uint8Array())
     return nodeTypesDir
   })
