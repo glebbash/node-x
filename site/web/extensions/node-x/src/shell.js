@@ -22,7 +22,7 @@ const HELP = `${C.bold('node-x web shell')}
   download                    save the workspace as a zip
   reset                       put the sample files back (deletes your changes)
 
-  Ctrl+C stops a script. Output can go to a file: ./orders.ts > out.txt
+  Ctrl+C stops a script. Output can go to a file: ./analyze.ts > out.txt
 `
 
 const NODE_X_HELP = `node-x: run single-file Node scripts with pinned npm imports
@@ -95,7 +95,6 @@ export class Shell {
       onDidClose: this._close.event,
       open: (dim) => {
         if (dim) this.setSize(dim)
-        this.out(C.dim('node-x web · scripts run in your browser · type help\n'))
         this.prompt()
         this._opened()
       },
