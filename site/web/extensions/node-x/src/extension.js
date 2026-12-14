@@ -6,7 +6,7 @@ import { initEsbuild } from './bundle.js'
 import { setRuntime } from './run.js'
 import { openShell, Shell } from './shell.js'
 import { rel } from './run.js'
-import { ensureDeps, ensureNodeTypes } from './install.js'
+import { ensureDeps, ensureNodeTypes, typesPending, depsDir, nodeTypesDir, READY } from './install.js'
 import { reloadIfRunning } from './web.js'
 
 export async function activate(ctx) {
@@ -98,6 +98,24 @@ export async function activate(ctx) {
     }),
   )
 
+  // One notification per download, gone once it's done.
+  const shown = new Set()
+  const downloading = (names, work) => {
+    const key = names.join(' ')
+    if (shown.has(key)) return
+    shown.add(key)
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
+    vscode.window
+      .withProgress({ location: vscode.ProgressLocation.Notification, title: `Downloading ${list} from npm…` }, () => work)
+      .then(
+        () => shown.delete(key),
+        (e) => {
+          shown.delete(key)
+          vscode.window.showWarningMessage(`Couldn't download ${list}: ${e?.message ?? e}`)
+        },
+      )
+  }
+
   // Install a script's pins as soon as it's open, so the editor has their types before the first run.
   const timers = new Map()
   const prefetch = (doc) => {
@@ -107,8 +125,20 @@ export async function activate(ctx) {
       doc.uri.path,
       setTimeout(() => {
         const info = core.analyze(doc.getText())
-        if (info.nodeX) ensureNodeTypes(fs).catch(() => {})
-        if (!info.error && info.pins.length) ensureDeps(fs, info.pins, info.hash).catch(() => {})
+        const work = []
+        const names = []
+        if (info.nodeX) {
+          if (!fs.has(`${nodeTypesDir}/${READY}`)) names.push('Node types')
+          work.push(ensureNodeTypes(fs))
+        }
+        if (!info.error && info.pins.length) {
+          if (!fs.has(`${depsDir(info.hash)}/${READY}`)) names.unshift(...info.pins.map((p) => `${p.name}@${p.spec}`))
+          // Some packages have their types in a separate @types package, wait for those too.
+          work.push(ensureDeps(fs, info.pins, info.hash).then((dir) => typesPending.get(dir)))
+        }
+        if (!names.length) return Promise.all(work).catch(() => {})
+        // Red squiggles while packages download look like errors in the script, so say what's going on.
+        downloading(names, Promise.all(work))
       }, 800),
     )
   }

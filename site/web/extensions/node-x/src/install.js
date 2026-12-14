@@ -230,6 +230,9 @@ const once = (key, fn) => {
   return inflight.get(key)
 }
 
+// deps folder -> the @types install that follows it, while it runs.
+export const typesPending = new Map()
+
 /** Installs the pins (`[{name, spec}]`) once per pin set. Resolves to the deps folder. */
 export function ensureDeps(fs, pins, hash, log) {
   const dir = depsDir(hash)
@@ -244,7 +247,12 @@ export function ensureDeps(fs, pins, hash, log) {
     )
     fs.put(`${dir}/${READY}`, new Uint8Array())
     // Types for packages that don't ship their own, best effort and in the background.
-    ensureTypes(fs, dir, pins).catch((e) => console.warn('node-x: types', e))
+    typesPending.set(
+      dir,
+      ensureTypes(fs, dir, pins)
+        .catch((e) => console.warn('node-x: types', e))
+        .finally(() => typesPending.delete(dir)),
+    )
     return dir
   })
 }
