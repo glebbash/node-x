@@ -1,3 +1,5 @@
+<img src="site/public/favicon.svg" alt="" width="80" height="80">
+
 # node-x
 
 **npm packages and proper TypeScript in a single Node script.** No `package.json`, no `node_modules`, no `tsconfig.json`, no install step, and full types in your editor.
