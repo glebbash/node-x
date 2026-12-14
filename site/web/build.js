@@ -1,4 +1,4 @@
-// Builds the playground (VS Code in the browser with node-x scripts) into dist/web.
+// Builds node-x web (VS Code in the browser with node-x scripts) into dist/web.
 // Modeled on the LO playground (github.com/glebbash/LO, extras/playground): the same VS Code web build and the same
 // trick for a persistent scratch workspace, with a node-x runtime instead of a wasm one.
 import { execFileSync } from 'node:child_process';
@@ -50,7 +50,7 @@ function buildCore(target) {
   fs.copyFileSync(path.join(crate, 'target/wasm32-unknown-unknown/release/node_x_play_core.wasm'), target);
 }
 
-export async function buildPlayground(out) {
+export async function buildWeb(out) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const vscodeOut = path.join(out, 'vscode');
@@ -137,7 +137,7 @@ export async function buildPlayground(out) {
 
   fs.cpSync(path.join(ROOT, 'src'), out, { recursive: true });
   fs.writeFileSync(
-    path.join(out, 'playground-config.json'),
+    path.join(out, 'web-config.json'),
     JSON.stringify({ extensions, defaultTheme: CFG.defaultTheme, vscodeWeb: CFG.vscodeWeb }),
   );
 }

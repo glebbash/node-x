@@ -1,4 +1,4 @@
-// The playground's Node: runs in a worker of its own, one per script run. The script and its npm packages
+// node-x web's Node: runs in a worker of its own, one per script run. The script and its npm packages
 // arrive bundled; their `node:` imports land here, in __nodeX.builtin().
 import { Buffer } from 'buffer'
 import EventEmitter from 'events'
@@ -196,7 +196,7 @@ const stdin = new ReadStream()
 const startTime = performance.now()
 Object.assign(process, {
   title: 'node',
-  version: 'v24.0.0-playground',
+  version: 'v24.0.0-web',
   versions: { node: '24.0.0', v8: 'browser', modules: '137' },
   arch: 'wasm32',
   platform: 'linux',
@@ -250,8 +250,8 @@ Object.assign(process, {
     const msg = typeof w === 'string' ? `${type ?? 'Warning'}: ${w}` : `${w.name}: ${w.message}`
     stderr.write(`(node:1) ${msg}\n`)
   },
-  binding() { throw new Error('process.binding is not available in the playground') },
-  // Not in Node: keeps the script running until process.unref(), for handles the playground doesn't track.
+  binding() { throw new Error('process.binding is not available in node-x web') },
+  // Not in Node: keeps the script running until process.unref(), for handles node-x web doesn't track.
   ref() { active++ },
   unref() { active--; checkIdle() },
 })
@@ -329,12 +329,12 @@ const unsupported = (name) =>
       if (k === '__esModule') return false
       if (k === 'then' || typeof k === 'symbol') return undefined
       const f = function () {
-        throw new Error(`${name}.${String(k)} isn't available in the playground. Install node-x to run this script: https://node-x.dev`)
+        throw new Error(`${name}.${String(k)} isn't available in node-x web. Install node-x to run this script: https://node-x.dev`)
       }
       return f
     },
     apply() {
-      throw new Error(`${name} isn't available in the playground`)
+      throw new Error(`${name} isn't available in node-x web`)
     },
   })
 self.__nodeX = {
@@ -354,7 +354,7 @@ function cleanStack(err) {
   for (const l of lines) {
     const m = /\((blob:[^)]*?):(\d+):(\d+)\)$|at (blob:\S*?):(\d+):(\d+)$/.exec(l)
     if (!m) {
-      if (/^\s+at /.test(l)) continue // the playground's own frames
+      if (/^\s+at /.test(l)) continue // node-x web's own frames
       keep.push(l)
       continue
     }

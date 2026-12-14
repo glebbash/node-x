@@ -27,7 +27,7 @@ const HELP = `${C.bold('node-x web shell')}
 `
 
 const NODE_X_HELP = `node-x: run single-file Node scripts with pinned npm imports
-(playground build: runs in your browser, see https://node-x.dev for the real one)
+(node-x web: runs in your browser, see https://node-x.dev for the real one)
 
 usage:
   node-x [--node=<range>] <script.js|ts> [args...]
@@ -90,6 +90,7 @@ export class Shell {
     this.capture = null
     this._write = new vscode.EventEmitter()
     this._close = new vscode.EventEmitter()
+    this.ready = new Promise((r) => (this._opened = r))
     this.pty = {
       onDidWrite: this._write.event,
       onDidClose: this._close.event,
@@ -97,6 +98,7 @@ export class Shell {
         if (dim) this.setSize(dim)
         this.out(C.dim('node-x web · scripts run in your browser · type help\n'))
         this.prompt()
+        this._opened()
       },
       close: () => this.proc?.interrupt(),
       handleInput: (data) => this.input(data),
@@ -132,6 +134,18 @@ export class Shell {
     this.pos = 0
     this.hist = history.length
     this.write(this.promptText())
+  }
+  /** Runs a line as if it was typed. Returns false while something is running. */
+  async type(line) {
+    await this.ready
+    if (this.busy || this.proc) return false
+    this.line = line
+    this.pos = line.length
+    this.redraw()
+    this.write('\r\n')
+    if (history[history.length - 1] !== line) history.push(line)
+    this.exec(line)
+    return true
   }
   redraw() {
     this.write('\r\x1b[2K' + this.promptText() + this.line + (this.pos < this.line.length ? `\x1b[${this.line.length - this.pos}D` : ''))
@@ -436,7 +450,7 @@ export class Shell {
         await vscode.commands.executeCommand('node-x.download')
         return 0
       case 'reset': {
-        const ok = await vscode.window.showWarningMessage('Put the sample files back? Your changes in the playground get deleted.', { modal: true }, 'Reset')
+        const ok = await vscode.window.showWarningMessage('Put the sample files back? Your changes get deleted.', { modal: true }, 'Reset')
         if (ok === 'Reset') await vscode.commands.executeCommand('node-x.reset')
         return 0
       }
@@ -449,7 +463,7 @@ export class Shell {
       }
       case 'node':
         if (!args.length || args[0] === '--version' || args[0] === '-v') {
-          this.out(args.length ? 'v24.0.0 (playground)\n' : 'node: the playground has no REPL, run a file: node <script>\n')
+          this.out(args.length ? 'v24.0.0 (node-x web)\n' : 'node: node-x web has no REPL, run a file: node <script>\n')
           return args.length ? 0 : 1
         }
         return this.script(this.resolve(args[0]), args.slice(1), 'node')
@@ -462,7 +476,7 @@ export class Shell {
           return 0
         }
         if (flags.flags.includes('--version') || flags.flags.includes('-V') || sub === 'version') {
-          this.out(`node-x ${VERSION} (playground)\n`)
+          this.out(`node-x ${VERSION} (node-x web)\n`)
           return 0
         }
         if (flags.flags.includes('--help') || flags.flags.includes('-h') || sub === 'help') {
@@ -471,12 +485,12 @@ export class Shell {
         }
         if (sub === 'versions') return this.versions(rest.slice(1))
         if (['check', 'cache', 'node', 'setup', 'tsdk', 'clean', 'prefetch'].includes(sub)) {
-          this.err(`node-x: \`node-x ${sub}\` isn't part of the playground. The editor here already checks types as you type.\n`)
+          this.err(`node-x: \`node-x ${sub}\` isn't part of node-x web. The editor here already checks types as you type.\n`)
           return 1
         }
-        const unknown = flags.flags.filter((f) => f !== '--watch')
-        if (unknown.length) this.err(C.dim(`node-x: ignoring ${unknown.join(' ')} in the playground\n`))
-        return this.script(this.resolve(sub === 'run' ? rest[1] : rest[0]), rest.slice(sub === 'run' ? 2 : 1), 'node-x')
+        const unknown = flags.flags.filter((f) => f !== '--watch' && f !== '--web')
+        if (unknown.length) this.err(C.dim(`node-x: ignoring ${unknown.join(' ')} in node-x web\n`))
+        return this.script(this.resolve(sub === 'run' ? rest[1] : rest[0]), rest.slice(sub === 'run' ? 2 : 1), 'node-x', flags.flags.includes('--web'))
       }
     }
     if (cmd.includes('/')) {
@@ -487,7 +501,7 @@ export class Shell {
       if (!first.startsWith('#!')) throw new Error(`can't run it: no shebang. Run it with node-x ${rel(p)}`)
       if (/\bnode-x\b/.test(first)) return this.script(p, args, 'node-x')
       if (/\bnode\b/.test(first)) return this.script(p, args, 'node')
-      throw new Error(`the playground only runs node and node-x scripts (${first.slice(2).trim()})`)
+      throw new Error(`node-x web only runs node and node-x scripts (${first.slice(2).trim()})`)
     }
     this.err(`${cmd}: command not found. Type help for what's here.\n`)
     return 127
@@ -518,10 +532,15 @@ export class Shell {
     return 0
   }
 
-  async script(file, args, mode) {
+  async script(file, args, mode, web = false) {
     if (!file || !this.fs.read(file)) {
       this.err(`${mode}: ${file ? rel(file) : 'which script?'}${file ? ': no such file' : ''}\n`)
       return 1
+    }
+    // Browser code: `--web` in the shebang (or on the command line) shows it in a preview tab.
+    if (mode === 'node-x' && (web || isWeb(this.core, this.fs.read(file)))) {
+      await openPreview(this.ctx, this.fs, this.core, file, this)
+      return 0
     }
     let cancelled = false
     this.cancel = () => {
@@ -535,9 +554,17 @@ export class Shell {
   }
 }
 
+/** Is this a browser script: a node-x shebang with `--web`? */
+export function isWeb(core, bytes) {
+  if (!bytes || bytes[0] !== 35 || bytes[1] !== 33) return false
+  const first = dec.decode(bytes.subarray(0, 300)).split('\n')[0]
+  const info = core.analyze(first)
+  return info.nodeX && info.flags.includes('--web')
+}
+
 export function openShell(ctx, fs, core, show = true) {
   const shell = new Shell({ fs, core, ctx })
   const t = vscode.window.createTerminal({ name: 'node-x', pty: shell.pty, iconPath: new vscode.ThemeIcon('terminal') })
   if (show) t.show()
-  return t
+  return [t, shell]
 }

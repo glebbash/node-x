@@ -5,6 +5,7 @@ import { load } from '../core/script.js'
 import { initEsbuild } from './bundle.js'
 import { setRuntime } from './run.js'
 import { openShell, Shell } from './shell.js'
+import { rel } from './run.js'
 import { ensureDeps, ensureNodeTypes } from './install.js'
 
 export async function activate(ctx) {
@@ -19,14 +20,42 @@ export async function activate(ctx) {
   setRuntime(runtime)
   initEsbuild(at('vendor/esbuild/esbuild.wasm')).catch((e) => console.error('node-x: esbuild', e))
 
-  const shells = new Set()
+  const shells = new Map() // terminal -> Shell
   const newShell = (show = true) => {
-    const t = openShell(ctx, fs, core, show)
-    shells.add(t)
+    const [t, shell] = openShell(ctx, fs, core, show)
+    shells.set(t, shell)
     return t
+  }
+
+  // The Run button on top of the editor, for files with a node-x shebang (like LO's Run current file).
+  // A `--web` shebang shows the file in a preview tab, anything else runs in the shell.
+  const runnable = () => {
+    const doc = vscode.window.activeTextEditor?.document
+    const node = doc?.uri.scheme === 'scratch' && doc.lineCount > 0 && core.analyze(doc.lineAt(0).text)
+    vscode.commands.executeCommand('setContext', 'node-x.runnable', !!node?.nodeX)
+    vscode.commands.executeCommand('setContext', 'node-x.web', !!node?.nodeX && node.flags.includes('--web'))
+  }
+  runnable()
+  const runFile = async (target) => {
+    const doc = target instanceof vscode.Uri ? await vscode.workspace.openTextDocument(target) : vscode.window.activeTextEditor?.document
+    if (!doc || doc.uri.scheme !== 'scratch') return
+    if (doc.isDirty) await doc.save()
+    let t = [...shells.keys()].reverse().find((t) => !shells.get(t).busy && !shells.get(t).proc)
+    t ??= newShell(false)
+    t.show(true)
+    const shell = shells.get(t)
+    const name = rel(doc.uri.path)
+    const path = name.startsWith('/') ? name : `${shell.cwd === ROOT ? '.' : '~'}/${name}`
+    await shell.type(/[\s'"]/.test(path) ? `'${path.replace(/'/g, `'\\''`)}'` : path)
   }
   ctx.subscriptions.push(
     vscode.window.onDidCloseTerminal((t) => shells.delete(t)),
+    vscode.window.onDidChangeActiveTextEditor(runnable),
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.document === vscode.window.activeTextEditor?.document) runnable()
+    }),
+    vscode.commands.registerCommand('node-x.run', runFile),
+    vscode.commands.registerCommand('node-x.runWeb', runFile),
     vscode.window.registerTerminalProfileProvider('node-x.shell', {
       provideTerminalProfile: () => new vscode.TerminalProfile({ name: 'node-x', pty: new Shell({ fs, core, ctx }).pty }),
     }),
@@ -35,7 +64,7 @@ export async function activate(ctx) {
       if (vscode.window.terminals.length === 0) newShell()
     }),
     vscode.commands.registerCommand('node-x.focus', () => {
-      const t = [...shells].pop() ?? vscode.window.terminals[0]
+      const t = [...shells.keys()].pop() ?? vscode.window.terminals[0]
       t ? t.show() : newShell()
     }),
     vscode.commands.registerCommand('node-x.download', async () => {
@@ -45,7 +74,7 @@ export async function activate(ctx) {
         const name = k.slice(ROOT.length + 1)
         files.push(e.type === vscode.FileType.Directory ? [name + '/', new Uint8Array()] : [name, e.data])
       }
-      await vscode.commands.executeCommand('playground.download', 'node-x-web.zip', 'application/zip', toBase64(zip(files)))
+      await vscode.commands.executeCommand('node-x-web.download', 'node-x-web.zip', 'application/zip', toBase64(zip(files)))
     }),
     vscode.commands.registerCommand('node-x.reset', async () => {
       await idbSet([])

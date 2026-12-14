@@ -1,6 +1,6 @@
 // Builds node-x.dev into dist/ and serves it locally.
 //
-//   node build.js            landing page, install.sh and the playground
+//   node build.js            landing page, install.sh and node-x web
 //   node build.js --no-web  landing page and install.sh only (fast)
 //   node build.js serve [port]
 import fs from 'node:fs';
@@ -29,8 +29,8 @@ async function build({ web }) {
   fs.copyFileSync(path.join(REPO_ROOT, 'install.sh'), path.join(DIST, 'install.sh'));
 
   if (web) {
-    const { buildPlayground } = await import('./web/build.js');
-    await buildPlayground(path.join(DIST, 'web'));
+    const { buildWeb } = await import('./web/build.js');
+    await buildWeb(path.join(DIST, 'web'));
   }
   console.log('built ->', DIST);
 }

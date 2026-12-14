@@ -1,4 +1,4 @@
-// The `node:` modules the playground has. Anything not here throws when it's used.
+// The `node:` modules node-x web has. Anything not here throws when it's used.
 import * as bufferModule from 'buffer'
 import EventEmitter from 'events'
 import pathModule from 'path-browserify'
@@ -72,10 +72,10 @@ export function makeBuiltins(rt) {
     type: () => 'Linux',
     arch: () => 'wasm32',
     release: () => 'browser',
-    hostname: () => 'playground',
-    homedir: () => '/playground',
+    hostname: () => 'node-x-web',
+    homedir: () => '/node-x-web',
     tmpdir: () => '/tmp',
-    userInfo: () => ({ username: 'world', uid: 1000, gid: 1000, shell: null, homedir: '/playground' }),
+    userInfo: () => ({ username: 'world', uid: 1000, gid: 1000, shell: null, homedir: '/node-x-web' }),
     cpus: () => Array.from({ length: navigator.hardwareConcurrency || 1 }, () => ({ model: 'browser', speed: 0, times: {} })),
     availableParallelism: () => navigator.hardwareConcurrency || 1,
     totalmem: () => 0,
@@ -234,7 +234,7 @@ export function makeBuiltins(rt) {
       return min + Math.floor((self.crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * (max - min))
     },
     createHash: (alg) => {
-      throw new Error(`crypto.createHash('${alg}') isn't available in the playground (browsers only hash asynchronously). crypto.subtle.digest works.`)
+      throw new Error(`crypto.createHash('${alg}') isn't available in node-x web (browsers only hash asynchronously). crypto.subtle.digest works.`)
     },
   }
 
@@ -354,7 +354,7 @@ export function makeBuiltins(rt) {
     createRequire: () => (id) => {
       const b = self.__nodeX.builtin(id)
       if (b) return b
-      throw new Error(`require('${id}') isn't available in the playground, use import with npm:name@version`)
+      throw new Error(`require('${id}') isn't available in node-x web, use import with npm:name@version`)
     },
   }
 

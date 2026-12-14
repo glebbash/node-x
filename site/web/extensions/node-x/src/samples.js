@@ -1,4 +1,4 @@
-// What a new playground starts with. Scratch: Reset brings these back.
+// What a fresh node-x web starts with. Scratch: Reset brings these back.
 export const SAMPLES = {
   'README.md': `# node-x web
 
@@ -7,10 +7,10 @@ Files are saved in this browser only.
 
 Open the terminal (Ctrl+\`) and try:
 
-    ./hello.ts             a node-x script with an npm package
+    ./hello.ts             a node-x script with an npm package (or press Run)
     ./hello.ts there       arguments go to process.argv
     node-x orders.ts       crunch a JSON file, write a summary next to it
-    web sketch.ts          run browser code in a preview tab
+    ./sketch.ts            browser code (its shebang says --web) in a preview tab
     help                   everything the shell knows
 
 \`npm:\` imports install from the npm registry the first time a script
@@ -68,7 +68,8 @@ console.log(\`saved \${rows.length} cities to summary.json\`)
     2,
   ) + '\n',
 
-  'sketch.ts': `// Browser code: run it with \`web sketch.ts\`. It reruns when you save.
+  'sketch.ts': `#!/usr/bin/env -S node-x --web
+// Browser code: press Run at the top right to see it in a preview tab. It reruns when you save.
 import { createNoise3D } from 'npm:simplex-noise@4.0.3'
 
 const canvas = document.createElement('canvas')

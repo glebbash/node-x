@@ -1,5 +1,5 @@
 // Bundles a script with esbuild (wasm, in the browser): its own files from the scratch file system, its npm:
-// packages from the folder the installer made, and `node:` modules from the playground runtime. Resolution
+// packages from the folder the installer made, and `node:` modules from node-x web's runtime. Resolution
 // follows the same rules as node-x's runtime hook (js/hook.mjs), with the same error messages.
 import * as esbuild from 'esbuild-wasm/lib/browser.js'
 import { parent } from './fs.js'

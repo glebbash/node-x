@@ -1,5 +1,5 @@
-// node-x TypeScript server plugin, browser build for the playground. A port of tsdk/node_modules/node-x-ts-plugin:
-// "npm:name@version/sub" imports resolve to the packages the playground installed for that pin set, and scripts
+// node-x TypeScript server plugin, browser build for node-x web. A port of tsdk/node_modules/node-x-ts-plugin:
+// "npm:name@version/sub" imports resolve to the packages node-x web installed for that pin set, and scripts
 // with a node-x shebang get Node's types and node-x's compiler settings. The pin scan and hash are node-x's own
 // Rust code (src/script.rs) compiled to wasm, so they can't drift from the CLI.
 import { loadSync } from '../../core/script.js'
@@ -90,7 +90,7 @@ export default function init(modules) {
         return false
       }
     }
-    // tsserver paths look like /scratch/ts-nul-authority/playground/hello.ts, and installs sit in the workspace
+    // tsserver paths look like /scratch/ts-nul-authority/node-x-web/hello.ts, and installs sit in the workspace
     // folder's .node-x (tsserver won't read outside the workspace folder).
     const fsRoot = (f) => (/^\/[^/]+\/[^/]+\/[^/]+/.exec(f) || [''])[0]
     const nodeTypes = (f) => `${fsRoot(f)}/.node-x/types/node${NODE_TYPES}`

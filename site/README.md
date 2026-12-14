@@ -1,7 +1,7 @@
 # node-x.dev
 
 The static site behind node-x.dev: the landing page, `/install.sh` (copied from the repo root at build time) and the
-browser playground at `/web/`.
+browser version, node-x web, at `/web/`.
 
 ```sh
 cd site
@@ -25,20 +25,20 @@ esbuild-wasm and a few small packages into `site/.cache`).
    want it). With the domain's DNS on Cloudflare, it adds the records itself.
 4. Check that `curl -fsSL https://node-x.dev/install.sh | head` prints the script, and that `/web/` loads.
 
-`public/_headers` serves `install.sh` as plain text and sends the cross-origin isolation headers the playground needs
+`public/_headers` serves `install.sh` as plain text and sends the cross-origin isolation headers node-x web needs
 (the TypeScript server in the browser uses SharedArrayBuffer). The biggest file is about 18 MB, under the 25 MiB
 per-file limit.
 
-## The playground
+## node-x web
 
 VS Code in the browser (the github1s build of Code - OSS) with one extension of ours, in `web/extensions/node-x`:
 
 - a file system saved in IndexedDB, with a few sample scripts;
-- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node`, `node-x`, `./script.ts`, `web file.ts`, ...);
+- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node`, `node-x`, `./script.ts`, `web file.ts`, ...), and a Run button on top of any file with a node-x shebang;;
 - `npm:` imports installed from the npm registry and cached in the browser, then bundled with esbuild-wasm;
 - scripts run in a worker with a subset of Node's APIs: `process`, `console`, `fs` (sync and promises, on the
-  playground's files), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`;
-- `web file.ts` runs a script in a preview tab with a DOM and a canvas;
+  files saved in the browser), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`;
+- browser code (a `#!/usr/bin/env -S node-x --web` shebang, or `web file.ts`) runs in a preview tab with a DOM and a canvas;
 - a TypeScript server plugin that gives `npm:` imports and Node their types.
 
 What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.

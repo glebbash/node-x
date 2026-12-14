@@ -1,13 +1,13 @@
 // In-memory file system for the `scratch:` scheme, persisted to IndexedDB (same idea as the LO playground's).
-// The workspace folder is scratch:/playground. Installed packages go to its .node-x folder, which the Explorer
+// The workspace folder is scratch:/node-x-web. Installed packages go to its .node-x folder, which the Explorer
 // and the search skip and which isn't saved: packages come back from the browser's cache on the next run.
 import * as vscode from 'vscode'
 import { SAMPLES } from './samples.js'
 
-export const ROOT = '/playground'
+export const ROOT = '/node-x-web'
 // In the workspace folder because tsserver only reads files under it.
 export const DEPS_ROOT = ROOT + '/.node-x'
-const DB = 'node-x-playground', STORE = 'files', KEY = 'tree'
+const DB = 'node-x-web', STORE = 'files', KEY = 'tree'
 
 const idb = () =>
   new Promise((res, rej) => {

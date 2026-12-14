@@ -1,6 +1,6 @@
 import { create, commands, URI } from '/web/vscode/out/vs/workbench/workbench.web.main.internal.js';
 
-const cfg = await (await fetch('/web/playground-config.json', { cache: 'no-cache' })).json();
+const cfg = await (await fetch('/web/web-config.json', { cache: 'no-cache' })).json();
 const origin = { scheme: location.protocol.slice(0, -1), authority: location.host };
 
 if (!self.crossOriginIsolated) {
@@ -15,7 +15,7 @@ create(document.body, {
     // No extension gallery: Microsoft's Marketplace is only for Microsoft's products.
     extensionsGallery: undefined,
     extensionEnabledApiProposals: {
-      'node-x-playground.node-x': ['fileSearchProvider', 'textSearchProvider'],
+      'node-x-web.node-x': ['fileSearchProvider', 'textSearchProvider'],
     },
   },
   additionalBuiltinExtensions: cfg.extensions.map((e) => ({ ...origin, path: `/web/extensions/${e}` })),
@@ -60,7 +60,7 @@ create(document.body, {
     },
     {
       // Called by extensions, a web worker can't start a download or open a tab.
-      id: 'playground.download',
+      id: 'node-x-web.download',
       handler: (name, mime, base64) => {
         const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
         const a = Object.assign(document.createElement('a'), {
@@ -75,7 +75,7 @@ create(document.body, {
   webviewEndpoint: `${location.origin}/web/vscode/out/vs/workbench/contrib/webview/browser/pre`,
   workspaceProvider: {
     // The last path segment is the Explorer's title.
-    workspace: { folderUri: URI.parse('scratch:/playground') },
+    workspace: { folderUri: URI.parse('scratch:/node-x-web') },
     trusted: true,
     async open() {
       return false;

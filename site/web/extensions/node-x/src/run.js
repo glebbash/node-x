@@ -1,5 +1,5 @@
 // Runs a script: checks it with node-x's own rules (the wasm core), installs its pins, bundles it and starts it
-// in a fresh worker with the playground's Node runtime.
+// in a fresh worker with node-x web's Node runtime.
 import { ROOT, DEPS_ROOT } from './fs.js'
 import { ensureDeps, ensureNodeTypes, versions, pick } from './install.js'
 import { bundle } from './bundle.js'
@@ -139,7 +139,7 @@ export function start({ fs, code, map, file, args, term }) {
     }
     worker.onerror = (e) => {
       e.preventDefault?.()
-      term.err(`the playground's runtime failed: ${e.message ?? e}\n`)
+      term.err(`node-x web's runtime failed: ${e.message ?? e}\n`)
       finish(1)
     }
   })

@@ -2,7 +2,7 @@
   "name": "node-x-ts-plugin-web",
   "version": "0.0.1",
   "private": true,
-  "description": "The node-x TypeScript server plugin for the browser playground",
+  "description": "The node-x TypeScript server plugin for node-x web",
   "type": "module",
   "browser": "index.js"
 }

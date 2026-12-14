@@ -223,7 +223,7 @@ export function mkdtempSync(prefix) {
 }
 
 const unsupported = (name) => () => {
-  throw new Error(`fs.${name} isn't available in the playground`)
+  throw new Error(`fs.${name} isn't available in node-x web`)
 }
 
 const syncFns = { existsSync, statSync, lstatSync, accessSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, rmSync, rmdirSync, unlinkSync, renameSync, copyFileSync, cpSync, realpathSync, mkdtempSync }

@@ -3,7 +3,7 @@ name = "node-x-play-core"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "node-x's script parsing (src/script.rs) as a small wasm module for the browser playground"
+description = "node-x's script parsing (src/script.rs) as a small wasm module for node-x web"
 
 # Not part of the node-x build: built for wasm32-unknown-unknown by site/web/build.js.
 [workspace]

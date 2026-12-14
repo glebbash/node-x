@@ -6,7 +6,7 @@ import { DEPS_ROOT } from './fs.js'
 
 const REGISTRY = 'https://registry.npmjs.org/'
 export const READY = '.node-x-ok'
-// The Node the playground pretends to be, for its types.
+// The Node that node-x web pretends to be, for its types.
 export const NODE_TYPES = '24'
 export const nodeTypesDir = `${DEPS_ROOT}/types/node${NODE_TYPES}`
 export const depsDir = (hash) => `${DEPS_ROOT}/deps/${hash}`
@@ -268,7 +268,7 @@ async function ensureTypes(fs, dir, pins) {
   fs.put(`${tdir}/${READY}`, new Uint8Array())
 }
 
-/** @types/node for the playground's Node, for the editor. */
+/** @types/node for node-x web's Node, for the editor. */
 export function ensureNodeTypes(fs) {
   if (fs.has(`${nodeTypesDir}/${READY}`)) return Promise.resolve(nodeTypesDir)
   return once(nodeTypesDir, async () => {

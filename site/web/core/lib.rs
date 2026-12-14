@@ -1,4 +1,4 @@
-//! The playground's copy of node-x's script rules: the same source file the
+//! node-x web's copy of node-x's script rules: the same source file the
 //! CLI is built from (src/script.rs), compiled to wasm so the browser parses
 //! shebangs and `npm:` pins, hashes them and words the errors exactly like
 //! the binary does.
