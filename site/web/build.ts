@@ -133,6 +133,20 @@ export async function buildWeb(out: string) {
     platform: 'browser',
     external: ['vscode'],
     alias: { 'esbuild-wasm/lib/browser.js': path.join(esbuildDir, 'lib/browser.js') },
+    plugins: [
+      {
+        // esbuild's own timers, see src/timers.js.
+        name: 'esbuild-timers',
+        setup(build: { onLoad(options: { filter: RegExp }, cb: (args: { path: string }) => unknown): void }) {
+          build.onLoad({ filter: /esbuild-wasm[\\/]lib[\\/]browser\.js$/ }, (a) => ({
+            contents:
+              `var { setTimeout, clearTimeout } = require(${JSON.stringify(path.join(extSrc, 'src/timers.js'))});\n` +
+              fs.readFileSync(a.path, 'utf8'),
+            loader: 'js',
+          }));
+        },
+      },
+    ],
   });
   await esbuild.build({
     ...common,
