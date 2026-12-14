@@ -82,7 +82,3 @@ No, once you have several files that each need their own packages, a library you
 - [Why node-x exists](docs/problem.md): sending one script with one npm package, every wall you hit on the way, and the usual ways out
 - [Guide](docs/guide.md): commands, the editor side, picking a Node version, limitations and development
 - [Examples](examples): [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts)
-
-## License
-
-[MIT](LICENSE)
