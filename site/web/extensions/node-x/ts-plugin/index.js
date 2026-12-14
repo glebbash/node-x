@@ -310,6 +310,21 @@ export default function init(modules) {
       }
     }
 
+    // TypeScript 5.9 and 6 crash expanding some hovers (the + button), for example on the module
+    // name in `import chalk from 'npm:chalk@6.0.1'`. Fall back to the last level that works.
+    proxy.getQuickInfoAtPosition = (fileName, position, maximumLength, verbosityLevel, ...rest) => {
+      for (let level = verbosityLevel; ; level--) {
+        try {
+          const info = ls.getQuickInfoAtPosition(fileName, position, maximumLength, level, ...rest)
+          if (info && level !== verbosityLevel) info.canIncreaseVerbosityLevel = false
+          return info
+        } catch (e) {
+          if (!(level > 0)) throw e
+          log(`hover at level ${level} failed, trying ${level - 1}: ${e}`)
+        }
+      }
+    }
+
     proxy.getCompletionsAtPosition = (fileName, position, ...rest) => {
       try {
         const at = versionContext(textOf(fileName), position)
