@@ -88,7 +88,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.check.outputs.tag }}
         run: |
-          # install.sh isn't a release asset: node-x.dev serves the one on main.
           cd dist
           sha256sum node-x-* > SHA256SUMS
           cat SHA256SUMS
