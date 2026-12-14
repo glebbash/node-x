@@ -116,6 +116,26 @@ export async function activate(ctx) {
       )
   }
 
+  // The TypeScript server picks up new packages a moment after they land. Until the file's diagnostics stop saying an
+  // npm: import or Node's types are missing, the download isn't done as far as the user can see. Gives up after 15s,
+  // so a real error doesn't keep the notification open.
+  const isMissingTypes = (d) => /'npm:|@types\/node/.test(typeof d.message === 'string' ? d.message : '')
+  const typesSettled = (uri) =>
+    new Promise((resolve) => {
+      const missing = () => vscode.languages.getDiagnostics(uri).some(isMissingTypes)
+      let sub, timer
+      const done = () => {
+        sub?.dispose()
+        clearTimeout(timer)
+        resolve()
+      }
+      if (!missing()) return done()
+      sub = vscode.languages.onDidChangeDiagnostics((e) => {
+        if (e.uris.some((u) => u.toString() === uri.toString()) && !missing()) done()
+      })
+      timer = setTimeout(done, 15000)
+    })
+
   // Install a script's pins as soon as it's open, so the editor has their types before the first run.
   const timers = new Map()
   const prefetch = (doc) => {
@@ -138,7 +158,7 @@ export async function activate(ctx) {
         }
         if (!names.length) return Promise.all(work).catch(() => {})
         // Red squiggles while packages download look like errors in the script, so say what's going on.
-        downloading(names, Promise.all(work))
+        downloading(names, Promise.all(work).then(() => typesSettled(doc.uri)))
       }, 800),
     )
   }
