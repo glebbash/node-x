@@ -124,7 +124,7 @@ export async function runPreview(fs, core, file, term) {
       term.detach()
       resolve(interrupted ? 130 : 0)
     })
-    term.out(`\x1b[2m${rel(file)} runs in a preview tab and reruns on save, Ctrl+C stops it\x1b[22m\n`)
+    term.out(`\x1b[2mrunning ${rel(file)} in preview (reruns on save, Ctrl+C to stop)\x1b[22m\n`)
     reload()
   })
 }

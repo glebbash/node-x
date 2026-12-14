@@ -159,7 +159,7 @@ export function start({ fs, code, map, file, args, term }) {
     }
     worker.onerror = (e) => {
       e.preventDefault?.()
-      term.err(`node-x web's runtime failed: ${e.message ?? e}\n`)
+      term.err(`node-x: runtime error: ${e.message ?? e}\n`)
       finish(1)
     }
   })

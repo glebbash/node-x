@@ -238,7 +238,7 @@ export function ensureDeps(fs, pins, hash, log) {
   const dir = depsDir(hash)
   if (fs.has(`${dir}/${READY}`)) return Promise.resolve(dir)
   return once(dir, async () => {
-    log?.(`installing ${pins.map((p) => `${p.name}@${p.spec}`).join(', ')} (from the npm registry)`)
+    log?.(`installing ${pins.map((p) => `${p.name}@${p.spec}`).join(', ')}`)
     await installTree(
       fs,
       dir,

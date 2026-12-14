@@ -574,7 +574,7 @@ export class Shell {
         }
         if (sub === 'versions') return this.versions(rest.slice(1))
         if (['check', 'cache', 'node', 'setup', 'tsdk', 'clean', 'prefetch'].includes(sub)) {
-          this.err(`node-x: \`node-x ${sub}\` isn't part of node-x web. The editor here already checks types as you type.\n`)
+          this.err(`node-x: ${sub}: not available in node-x web (the editor checks types as you type)\n`)
           return 1
         }
         const unknown = flags.flags.filter((f) => f !== '--watch')
@@ -587,12 +587,12 @@ export class Shell {
       const b = this.fs.read(p)
       if (!b) throw new Error(this.fs.isDir(p) ? 'is a directory' : 'no such file')
       const first = dec.decode(b.subarray(0, 200)).split('\n')[0]
-      if (!first.startsWith('#!')) throw new Error(`can't run it: no shebang. Run it with node-x ${rel(p)}`)
+      if (!first.startsWith('#!')) throw new Error(`no shebang (run it with node-x ${rel(p)})`)
       if (/\bnode-x\b/.test(first)) return this.script(p, args, 'node-x')
       if (/\bnode\b/.test(first)) return this.script(p, args, 'node')
-      throw new Error(`node-x web only runs node and node-x scripts (${first.slice(2).trim()})`)
+      throw new Error(`can't run ${first.slice(2).trim()} scripts, only node and node-x`)
     }
-    this.err(`${cmd}: command not found. Type help for what's here.\n`)
+    this.err(`${cmd}: command not found (try help)\n`)
     return 127
   }
 
