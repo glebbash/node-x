@@ -13,6 +13,8 @@
   --str: #2f7d32;
   --cmt: #8a8f94;
   --hl: #fff1a8;
+  --js: #a68b00;
+  --bang: #8a8a93;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -26,6 +28,7 @@
     --panel: #1a1c1f;
     --term: #0d0e10;
     --accent: #4fd08a;
+    --js: #f7df1e;
     --accent-soft: #163024;
     --code-bg: #24262a;
     --kw: #e391d1;
@@ -61,9 +64,10 @@ code, pre { font-family: var(--mono); font-size: 0.88em; }
   padding-top: 22px;
   padding-bottom: 22px;
 }
-.logo { font: 700 22px/1 var(--mono); text-decoration: none; letter-spacing: -0.02em; display: inline-flex; align-items: center; }
-.logo img { display: block; margin-right: 10px; }
+.logo { font: 700 22px/1 var(--mono); text-decoration: none; letter-spacing: -0.02em; }
 .logo span { color: var(--accent); }
+.logo .mark { color: var(--js); margin-right: 0.6em; }
+.logo .mark .bang { color: var(--bang); }
 .top nav { display: flex; gap: 22px; font-size: 15px; }
 .top nav a { text-decoration: none; color: var(--muted); }
 .top nav a:hover { color: var(--fg); }
