@@ -3,7 +3,9 @@
 //! `<cache>/check/<id>/` with the editor plugin's settings and a `paths`
 //! entry per `npm:` import, pointing at the cached package. It's kept, and
 //! rewritten only when it would change. A folder is scanned for files with a
-//! node-x shebang.
+//! node-x shebang. node-x scripts a script imports by path have their own
+//! pins, so their `paths` entries go in too (keys carry the version, so two
+//! scripts pinning different versions don't clash).
 
 use crate::{install, node, paths, script, typescript};
 use sha2::{Digest, Sha256};
@@ -22,6 +24,69 @@ fn has_node_x_shebang(p: &Path) -> bool {
     let n = f.read(&mut buf).unwrap_or(0);
     let head = String::from_utf8_lossy(&buf[..n]);
     script::is_node_x_line(head.lines().next().unwrap_or(""))
+}
+
+/// The `./` and `../` string literals in a script, like the pin scan: any
+/// quoted string, not just import specifiers.
+fn relative_literals(text: &str) -> Vec<&str> {
+    let mut out = vec![];
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let q = b[i];
+        i += 1;
+        if !matches!(q, b'\'' | b'"' | b'`') || !text[i..].starts_with('.') {
+            continue;
+        }
+        let rest = &text[i..];
+        if !(rest.starts_with("./") || rest.starts_with("../")) {
+            continue;
+        }
+        let Some(end) = rest.find([q as char, '\n']) else {
+            break;
+        };
+        let lit = &rest[..end];
+        if rest[end..].starts_with(q as char) && !lit.contains(['$', '\\']) {
+            out.push(lit);
+            i += end + 1;
+        }
+    }
+    out
+}
+
+/// node-x scripts that `script` imports by path, directly or through plain
+/// helper files. Dynamic imports count when the path is a plain string.
+fn imported_scripts(script: &Path) -> Vec<PathBuf> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut todo = vec![script.to_path_buf()];
+    let mut out = vec![];
+    seen.insert(script.to_path_buf());
+    while let Some(f) = todo.pop() {
+        let Ok(text) = fs::read_to_string(&f) else {
+            continue;
+        };
+        let dir = f.parent().unwrap_or(Path::new("."));
+        for lit in relative_literals(&text) {
+            let p = dir.join(lit);
+            let Ok(p) = fs::canonicalize(&p) else {
+                continue;
+            };
+            let p = PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"));
+            let local = p.is_file()
+                && p.extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| EXTS.contains(&x))
+                && !p.components().any(|c| c.as_os_str() == "node_modules");
+            if !local || !seen.insert(p.clone()) {
+                continue;
+            }
+            if has_node_x_shebang(&p) {
+                out.push(p.clone());
+            }
+            todo.push(p);
+        }
+    }
+    out
 }
 
 fn scan(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -85,6 +150,12 @@ fn package_paths(pkg: &Path, types: Option<&PathBuf>) -> Vec<(String, Vec<String
             });
         }
         let target = target.trim_start_matches("./");
+        // A JS entry point with its .d.ts next to it, like chalk 5's
+        // `"exports": "./source/index.js"`: tsc would read the JS (allowJs)
+        // and lose the types, so point it at the .d.ts first.
+        if let Some(dts) = dts_beside(pkg, target) {
+            targets.push(dts);
+        }
         targets.push(if target.is_empty() {
             slash(pkg)
         } else {
@@ -93,6 +164,24 @@ fn package_paths(pkg: &Path, types: Option<&PathBuf>) -> Vec<(String, Vec<String
         out.push((sub, targets));
     }
     out
+}
+
+/// `dir/x.d.ts` for `x.js` (and .mjs/.cjs), if it exists. Not for patterns.
+fn dts_beside(pkg: &Path, target: &str) -> Option<String> {
+    if target.contains('*') {
+        return None;
+    }
+    let (stem, ext) = target.rsplit_once('.')?;
+    let dts = match ext {
+        "js" => "d.ts",
+        "mjs" => "d.mts",
+        "cjs" => "d.cts",
+        _ => return None,
+    };
+    let rel = format!("{stem}.{dts}");
+    pkg.join(&rel)
+        .is_file()
+        .then(|| format!("{}/{rel}", slash(pkg)))
 }
 
 /// The entry points in a package's `exports`, as (subpath, file) pairs like
@@ -135,9 +224,14 @@ fn slash(p: &Path) -> String {
 /// The tsconfig for one script. Settings mirror the editor plugin
 /// (tsdk/node_modules/node-x-ts-plugin), keep both in sync. `node_types` is
 /// None for a `--web` script: browser types only, no Node.
-fn tsconfig(script: &Path, p: &crate::Prepared, node_types: Option<&Path>) -> serde_json::Value {
+fn tsconfig(
+    script: &Path,
+    preps: &[crate::Prepared],
+    node_types: Option<&Path>,
+) -> serde_json::Value {
     let mut paths_map = serde_json::Map::new();
-    if let Some(deps) = &p.deps {
+    for p in preps {
+        let Some(deps) = &p.deps else { continue };
         for pin in &p.pins {
             let pkg = deps.join("node_modules").join(&pin.name);
             let types = deps
@@ -257,12 +351,23 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                 false,
             )?)
         };
-        if let Some(deps) = &p.deps {
-            install::ensure_types(deps, &p.pins, &p.node, false)?;
-        }
         let abs = fs::canonicalize(f).unwrap_or_else(|_| f.clone());
         let abs = PathBuf::from(abs.to_string_lossy().trim_start_matches(r"\\?\"));
-        let config = write_tsconfig(&abs, &tsconfig(&abs, &p, node_types.as_deref()))?;
+        let mut preps = vec![p];
+        for sub in imported_scripts(&abs) {
+            preps.push(crate::prepare(
+                &sub,
+                &script::Shebang::default(),
+                false,
+                false,
+            )?);
+        }
+        for p in &preps {
+            if let Some(deps) = &p.deps {
+                install::ensure_types(deps, &p.pins, &p.node, false)?;
+            }
+        }
+        let config = write_tsconfig(&abs, &tsconfig(&abs, &preps, node_types.as_deref()))?;
         configs.push((f.clone(), config));
     }
 
@@ -306,6 +411,12 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn finds_relative_literals() {
+        let text = "import a from './a.ts'\nawait import(\"../b/build.ts\")\nconst c = `./${x}.ts`\nconst d = 'x/./y'\nconst e = '.hidden'\n";
+        assert_eq!(relative_literals(text), vec!["./a.ts", "../b/build.ts"]);
+    }
 
     #[test]
     fn exports_only_package_maps_to_its_entry_file() {

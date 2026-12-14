@@ -29,6 +29,20 @@ import { helper } from './helper.ts';          // your own files
 
 The [kitchen sink](../examples/kitchen-sink.mjs) has every style, including `require` and dynamic `import()`.
 
+### Several scripts
+
+A script can import another node-x script by path, like a main build script that runs steps kept in subfolders:
+
+```ts
+#!/usr/bin/env -S node-x
+for (const step of ['css', 'icons', 'pages']) {
+  const { default: run } = await import(`./${step}/build.ts`);
+  await run();
+}
+```
+
+Each of those has its own shebang and its own `npm:` imports, and node-x installs them the first time one is imported. They run in the main script's Node, whatever their own shebang asks for. A plain helper file (no node-x shebang) can't have `npm:` imports, and neither can the npm packages your scripts use.
+
 ## In the editor
 
 ![types in VS Code](vscode.gif)
@@ -39,7 +53,7 @@ You don't have to run anything first. When you open a node-x script, the editor 
 
 Type `"npm:chalk@` and the editor lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second.
 
-The editor also flags what Node won't run: an `npm:` import in a helper file, a bare `import 'chalk'`, `./helper` without its extension, and TypeScript that Node can't strip, like `enum`.
+The editor also flags what Node won't run: an `npm:` import in a helper file without a node-x shebang, a bare `import 'chalk'`, `./helper` without its extension, and TypeScript that Node can't strip, like `enum`.
 
 In WSL or over SSH, run the installer there after the editor has connected once.
 
@@ -62,11 +76,11 @@ node-x check scripts/*.ts      # just these files
 
 A folder gets scanned for files with a node-x shebang, skipping `node_modules` and hidden folders. Files without one are skipped. It installs whatever the scripts need first, runs `tsc`, and exits with 1 if there are errors.
 
-It always uses the newest TypeScript release, 7.x today, which node-x installs into its cache and looks up again at most once a day. Each script gets a `tsconfig.json` in the cache with the editor's settings and a `paths` entry for every `npm:` import, so you can open it to see exactly what was checked. The editor plugin adds a few checks of its own that `tsc` doesn't know about, like a missing `.ts` extension or an `npm:` import in a helper file.
+It always uses the newest TypeScript release, 7.x today, which node-x installs into its cache and looks up again at most once a day. Each script gets a `tsconfig.json` in the cache with the editor's settings and a `paths` entry for every `npm:` import (its own and those of node-x scripts it imports by path), so you can open it to see exactly what was checked. The editor plugin adds a few checks of its own that `tsc` doesn't know about, like a missing `.ts` extension or an `npm:` import in a helper file.
 
 ## Limitations
 
-- **`npm:` imports only work in the script you run.** Helper files it imports can use relative imports and Node built-ins, but not `npm:`. If you need that, it's a project now, so give it a `package.json`.
+- **`npm:` imports only work in node-x scripts.** A helper file without a node-x shebang can use relative imports and Node built-ins, but not `npm:`. Give it the shebang, and it gets its own pins (see [Several scripts](#several-scripts)). npm packages can't use `npm:` imports at all.
 - **A script stands on its own.** It doesn't use a `package.json` or `node_modules` it happens to sit next to, so `import chalk from 'chalk'` is an error even if a chalk is installed nearby: write `npm:chalk@<version>`. The script is ESM if it has `import` or `export`, whatever that `package.json` says.
 - **Relative imports need the real file name,** like `./helper.ts`, because that's what Node loads.
 - **An exact version is required:** `npm:ms@2.1.3`, not `npm:ms`, `npm:ms@latest` or `npm:ms@^2`. One version per package per script.

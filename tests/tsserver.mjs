@@ -185,7 +185,7 @@ if (process.env.NODE_X_BIN) {
   check(!diag.body.some((d) => d.code === 2307), 'late-run.ts: resolved after a plain run' + diag.body.map((d) => '\n    ' + d.text).join(''))
 }
 
-// A helper that a node-x script imports can't have npm: imports of its own.
+// A plain helper (no node-x shebang) that a node-x script imports can't have npm: imports of its own.
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-helper-'))
   const entry = path.join(dir, 'main.ts')
@@ -196,8 +196,26 @@ if (process.env.NODE_X_BIN) {
   notify('open', { file: helper })
   const diag = await request('semanticDiagnosticsSync', { file: helper })
   const ours = diag.body.filter((d) => d.code === 9100)
-  check(ours.length === 1 && /only work in the script you run \(main\.ts\)/.test(ours[0].text), 'helper.ts: npm: import flagged by node-x')
+  check(ours.length === 1 && /only work in node-x scripts.*move the import into main\.ts/.test(ours[0].text), 'helper.ts: npm: import flagged by node-x')
   check(!diag.body.some((d) => d.code === 2307), 'helper.ts: no "Cannot find module" on top of it')
+}
+
+// A node-x script imported by path has its own pins (same ones as hello.ts,
+// which is cached), resolved from its own deps.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-multi-'))
+  const entry = path.join(dir, 'main.ts')
+  const step = path.join(dir, 'step', 'build.ts')
+  fs.mkdirSync(path.dirname(step))
+  fs.writeFileSync(entry, '#!/usr/bin/env -S node-x\nconst { paint } = await import("./step/build.ts")\nconst s: string = paint("x")\nconsole.log(s)\n')
+  fs.writeFileSync(step, '#!/usr/bin/env -S node-x\nimport pc from "npm:picocolors@1.1.1"\nexport const paint = (s: string): string => pc.green(s)\nconst n: number = pc.green("x")\n')
+  notify('open', { file: entry })
+  notify('open', { file: step })
+  const main = (await request('semanticDiagnosticsSync', { file: entry })).body
+  check(!main.length, 'main.ts: imports a node-x script without errors')
+  const codes = (await request('semanticDiagnosticsSync', { file: step })).body.map((d) => d.code)
+  check(!codes.includes(2307) && !codes.includes(9100), 'step/build.ts: its own npm: import resolves')
+  check(codes.includes(2322), 'step/build.ts: and has types (a string into a number is flagged)')
 }
 
 // What Node's type stripping can't run is an error in the editor too.
