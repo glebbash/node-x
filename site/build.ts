@@ -1,8 +1,9 @@
-// Builds node-x.dev into dist/ and serves it locally.
+#!/usr/bin/env -S node-x --node=24
+// Builds node-x.dev into dist/ and serves it locally. Run by node-x, so the site needs no package.json.
 //
-//   node build.js            landing page, install.sh and node-x web
-//   node build.js --no-web  landing page and install.sh only (fast)
-//   node build.js serve [port]
+//   ./build.ts             landing page, install.sh and node-x web
+//   ./build.ts --no-web    landing page and install.sh only (fast)
+//   ./build.ts serve [port]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -19,7 +20,7 @@ if (command === 'serve') {
   await build({ web: !process.argv.includes('--no-web') });
 }
 
-async function build({ web }) {
+async function build({ web }: { web: boolean }) {
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
@@ -29,15 +30,15 @@ async function build({ web }) {
   fs.copyFileSync(path.join(REPO_ROOT, 'install.sh'), path.join(DIST, 'install.sh'));
 
   if (web) {
-    const { buildWeb } = await import('./web/build.js');
+    const { buildWeb } = await import('./web/build.ts');
     await buildWeb(path.join(DIST, 'web'));
   }
   console.log('built ->', DIST);
 }
 
 /** Static server for dist/ that applies the rules from _headers, like Cloudflare Pages. */
-function serve(port) {
-  const TYPES = {
+function serve(port: number) {
+  const TYPES: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript',
     '.mjs': 'text/javascript',
@@ -57,7 +58,7 @@ function serve(port) {
 
   http
     .createServer((req, res) => {
-      const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
       let file = path.join(DIST, pathname);
       if (!file.startsWith(DIST)) return res.writeHead(403).end();
       if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
@@ -74,9 +75,11 @@ function serve(port) {
     .listen(port, () => console.log(`http://localhost:${port}`));
 }
 
-function parseHeaders(file) {
+type Rule = { match: RegExp; headers: [string, string][] };
+
+function parseHeaders(file: string): Rule[] {
   if (!fs.existsSync(file)) return [];
-  const rules = [];
+  const rules: Rule[] = [];
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim() || line.trim().startsWith('#')) continue;
     if (!/^\s/.test(line)) {

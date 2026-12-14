@@ -5,12 +5,14 @@ browser version, node-x web, at `/web/`.
 
 ```sh
 cd site
-node build.js          # builds into site/dist
-node build.js serve    # builds, then serves dist on http://localhost:8080 with the _headers applied
+./build.ts             # builds into site/dist
+./build.ts serve       # builds, then serves dist on http://localhost:8080 with the _headers applied
+node-x check build.ts  # typechecks the build scripts
 ```
 
-The build needs Node 22 or newer and network access to registry.npmjs.org (it downloads the VS Code web client,
-esbuild-wasm and a few small packages into `site/.cache`).
+The build is a node-x script, so there's no `package.json` here: node-x picks the Node from its shebang. It needs
+network access to registry.npmjs.org (it downloads the VS Code web client, esbuild-wasm and a few small packages into
+`site/.cache`).
 
 ## Deploying on Cloudflare Pages
 
@@ -18,9 +20,14 @@ esbuild-wasm and a few small packages into `site/.cache`).
 2. Build settings:
    - Production branch: `main`
    - Root directory: `site`
-   - Build command: `node build.js`
+   - Build command (installs a pinned node-x with the install.sh on main, so a broken site can still rebuild itself):
+
+     ```sh
+     curl -fsSL https://raw.githubusercontent.com/glebbash/node-x/main/install.sh | NODE_X_VERSION=v0.5.1 NODE_X_NO_VSCODE=1 bash && ~/.local/bin/node-x ./build.ts
+     ```
+
    - Build output directory: `dist`
-   - Environment variable: `NODE_VERSION` = `22`
+   - No `NODE_VERSION` variable needed: node-x downloads the Node from the shebang.
 3. After the first deploy, open the project's Custom domains tab and add `node-x.dev` (and `www.node-x.dev` if you
    want it). With the domain's DNS on Cloudflare, it adds the records itself.
 4. Check that `curl -fsSL https://node-x.dev/install.sh | head` prints the script, and that `/web/` loads.
@@ -44,7 +51,7 @@ VS Code in the browser (the github1s build of Code - OSS) with one extension of 
 What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.
 
 The shebang and flag parsing, the pin scan, the pin errors and the deps hash come from the CLI's own Rust code
-(`src/script.rs`), built to a small wasm module from `web/core`. `build.js` rebuilds it when the
+(`src/script.rs`), built to a small wasm module from `web/core`. `build.ts` rebuilds it when the
 `wasm32-unknown-unknown` Rust target is installed (`rustup target add wasm32-unknown-unknown`) and otherwise uses the
 committed `web/extensions/node-x/core/script.wasm`, which is what happens on Cloudflare. Rebuild and commit it after
 changing `src/script.rs`.

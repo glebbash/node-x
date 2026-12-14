@@ -8,16 +8,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(ROOT, '..', '.cache');
-const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+type Config = { vscodeWeb: string; esbuildWasm: string; defaultTheme: string; vendor: Record<string, string> };
+const CFG: Config = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 
-async function get(url) {
+/** The part of esbuild's API used here (it's loaded from the unpacked tarball, so there are no types for it). */
+type Esbuild = { build(options: Record<string, unknown>): Promise<unknown>; stop?(): void };
+
+async function get(url: string) {
   const res = await fetch(url, { redirect: 'follow' });
   if (!res.ok) throw new Error(`GET ${url} -> ${res.status}`);
   return res;
 }
 
 /** Downloads an npm package tarball once and unpacks it into .cache/node_modules/<name>, returns that folder. */
-async function npmPackage(name, version) {
+async function npmPackage(name: string, version: string) {
   const dir = path.join(CACHE, 'node_modules', name);
   const stamp = path.join(dir, '.version');
   if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === version) return dir;
@@ -36,7 +40,7 @@ async function npmPackage(name, version) {
 }
 
 /** node-x's script rules (src/script.rs) as wasm. Rebuilt when Rust can target wasm, else the committed copy is used. */
-function buildCore(target) {
+function buildCore(target: string) {
   const crate = path.join(ROOT, 'core');
   let canBuild = false;
   try {
@@ -50,7 +54,7 @@ function buildCore(target) {
   fs.copyFileSync(path.join(crate, 'target/wasm32-unknown-unknown/release/node_x_play_core.wasm'), target);
 }
 
-export async function buildWeb(out) {
+export async function buildWeb(out: string) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const vscodeOut = path.join(out, 'vscode');
@@ -89,7 +93,7 @@ export async function buildWeb(out) {
   // runs anywhere Node does), the TypeScript plugin goes where the TypeScript server looks for plugins.
   for (const [name, version] of Object.entries(CFG.vendor)) await npmPackage(name, version);
   const esbuildDir = await npmPackage('esbuild-wasm', CFG.esbuildWasm);
-  const esbuild = (await import(pathToFileURL(path.join(esbuildDir, 'lib/main.js')).href)).default;
+  const esbuild: Esbuild = (await import(pathToFileURL(path.join(esbuildDir, 'lib/main.js')).href)).default;
   const extSrc = path.join(ROOT, 'extensions/node-x');
   const ext = path.join(out, 'extensions/node-x');
   buildCore(path.join(extSrc, 'core/script.wasm'));
@@ -143,7 +147,7 @@ export async function buildWeb(out) {
 }
 
 /** Removes a built-in extension: its folder and its entry in the list baked into the workbench bundle. */
-function dropBuiltinExtension(vscodeOut, workbenchJs, name) {
+function dropBuiltinExtension(vscodeOut: string, workbenchJs: string, name: string) {
   fs.rmSync(path.join(vscodeOut, 'extensions', name), { recursive: true, force: true });
   const src = fs.readFileSync(workbenchJs, 'utf8');
   const start = src.indexOf(`{extensionPath:${JSON.stringify(name)},`);
