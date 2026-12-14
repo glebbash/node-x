@@ -15,6 +15,12 @@ on:
       - 'site/**'
   workflow_call:
 
+# A newer push to a PR cancels its older runs. Runs on main and the ones release.yml calls get a group of their own,
+# so nothing cancels or holds them up.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     strategy:
