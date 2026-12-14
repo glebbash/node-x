@@ -1,5 +1,5 @@
 // A small shell in the terminal panel: line editing, history, tab completion, a few coreutils, and running
-// scripts with node-x, node or as ./file.
+// scripts with node-x or as ./file.
 import * as vscode from 'vscode'
 import { ROOT, parent, uri } from './fs.js'
 import { prepare, start, rel } from './run.js'
@@ -16,7 +16,6 @@ const HELP = `${C.bold('node-x web shell')}
 
   ${C.green('./hello.ts')} [args]          run a script by its shebang (node-x or node)
   ${C.green('node-x')} <script> [args]     run with npm: imports installed
-  ${C.green('node')} <script> [args]       run as plain Node (npm: imports fail, like real node)
   ${C.green('node-x versions')} <package>  a package's versions, latest first
   ${C.green('web')} <file>                 run browser code (or an .html file) in a preview tab
   ls  cat  cd  pwd  mkdir  touch  rm  mv  cp  echo  clear
@@ -278,7 +277,7 @@ export class Shell {
     const dirPart = slash >= 0 ? word.slice(0, slash + 1) : ''
     const base = word.slice(slash + 1)
     if (first && !word.includes('/')) {
-      candidates = ['node-x', 'node', 'web', 'ls', 'cat', 'cd', 'pwd', 'mkdir', 'touch', 'rm', 'mv', 'cp', 'echo', 'clear', 'help', 'download', 'reset']
+      candidates = ['node-x', 'web', 'ls', 'cat', 'cd', 'pwd', 'mkdir', 'touch', 'rm', 'mv', 'cp', 'echo', 'clear', 'help', 'download', 'reset']
         .filter((c) => c.startsWith(base))
         .map((c) => [c, false])
     } else {
@@ -461,12 +460,6 @@ export class Shell {
         await openPreview(this.ctx, this.fs, this.core, p, this)
         return 0
       }
-      case 'node':
-        if (!args.length || args[0] === '--version' || args[0] === '-v') {
-          this.out(args.length ? 'v24.0.0 (node-x web)\n' : 'node: node-x web has no REPL, run a file: node <script>\n')
-          return args.length ? 0 : 1
-        }
-        return this.script(this.resolve(args[0]), args.slice(1), 'node')
       case 'node-x': {
         const flags = this.core.parseFlags(args)
         const rest = args.slice(flags.used)
