@@ -62,9 +62,8 @@ code, pre { font-family: var(--mono); font-size: 0.88em; }
   padding-top: 22px;
   padding-bottom: 22px;
 }
-.logo { font: 700 22px/1 var(--mono); text-decoration: none; letter-spacing: -0.02em; }
+.logo { font: 700 22px/1 var(--mono); color: var(--bang); text-decoration: none; letter-spacing: -0.02em; }
 .logo span { color: var(--accent); }
-.logo .bang { color: var(--bang); }
 .top nav { display: flex; gap: 22px; font-size: 15px; }
 .top nav a { text-decoration: none; color: var(--muted); }
 .top nav a:hover { color: var(--fg); }
