@@ -13,6 +13,29 @@ const dec = new TextDecoder()
 const C = { dim: (s) => `\x1b[2m${s}\x1b[22m`, bold: (s) => `\x1b[1m${s}\x1b[22m`, green: (s) => `\x1b[32m${s}\x1b[39m`, blue: (s) => `\x1b[34m${s}\x1b[39m`, red: (s) => `\x1b[31m${s}\x1b[39m`, yellow: (s) => `\x1b[33m${s}\x1b[39m` }
 const history = []
 
+// What outlives a page reload: the command history, and for each open terminal its folder and what it showed.
+const SAVED_HISTORY = 'node-x.shell.history'
+const SAVED_SESSIONS = 'node-x.shell.sessions'
+const MAX_SCREEN = 200_000
+let memento = null
+let restorable = []
+const live = [] // open shells, oldest first
+let saveTimer = null
+export function initShellState(ctx) {
+  memento = ctx.workspaceState
+  history.push(...(memento.get(SAVED_HISTORY) ?? []))
+  restorable = memento.get(SAVED_SESSIONS) ?? []
+}
+function save() {
+  // At most once a second, so a script printing every frame doesn't keep rewriting it.
+  if (!memento || saveTimer) return
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    memento.update(SAVED_HISTORY, history.slice(-500))
+    memento.update(SAVED_SESSIONS, live.map((sh) => ({ cwd: sh.cwd, screen: sh.screen, atPrompt: !sh.busy && !sh.proc })))
+  }, 1000)
+}
+
 const HELP = `${C.bold('node-x web shell')}
 
   ${C.green('./hello.ts')} [args]          run a script by its shebang (node-x or node)
@@ -80,6 +103,11 @@ export class Shell {
     this.core = core
     this.ctx = ctx
     this.cwd = ROOT
+    // A terminal open before the reload comes back where it was, with what it showed.
+    this.saved = restorable.shift()
+    if (this.saved?.cwd && fs.isDir(this.saved.cwd)) this.cwd = this.saved.cwd
+    this.screen = ''
+    live.push(this)
     this.columns = 80
     this.rows = 24
     this.line = ''
@@ -97,10 +125,23 @@ export class Shell {
       onDidClose: this._close.event,
       open: (dim) => {
         if (dim) this.setSize(dim)
+        if (this.saved?.screen) {
+          this.write(this.saved.screen)
+          if (this.saved.atPrompt) {
+            // The prompt it was at gets drawn fresh below.
+            this.write('\r\x1b[2K')
+            this.lastChar = '\n'
+          }
+        }
+        this.saved = null
         this.prompt()
         this._opened()
       },
-      close: () => this.proc?.interrupt(),
+      close: () => {
+        this.proc?.interrupt()
+        live.splice(live.indexOf(this), 1)
+        save()
+      },
       handleInput: (data) => this.input(data),
       setDimensions: (dim) => this.setSize(dim),
     }
@@ -115,7 +156,13 @@ export class Shell {
     // The last printed character, ignoring colour codes.
     const plain = s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
     if (plain) this.lastChar = plain[plain.length - 1]
-    this._write.fire(s.replace(/\r?\n/g, '\r\n'))
+    s = s.replace(/\r?\n/g, '\r\n')
+    // Kept to show again after a reload, from the last clear on.
+    const clear = s.lastIndexOf('\x1b[2J')
+    this.screen = clear >= 0 ? s.slice(clear) : this.screen + s
+    if (this.screen.length > MAX_SCREEN) this.screen = this.screen.slice(this.screen.indexOf('\n', this.screen.length - MAX_SCREEN) + 1)
+    save()
+    this._write.fire(s)
   }
   out(s) {
     if (this.capture) this.capture.push(s)
@@ -144,6 +191,7 @@ export class Shell {
     this.redraw()
     this.write('\r\n')
     if (history[history.length - 1] !== line) history.push(line)
+    save()
     this.exec(line)
     return true
   }
@@ -226,6 +274,7 @@ export class Shell {
         this.write('\r\n')
         const line = this.line
         if (line.trim() && history[history.length - 1] !== line) history.push(line)
+        save()
         this.exec(line)
         return
       }
@@ -439,6 +488,7 @@ export class Shell {
     this.lastCode = code
     this.busy = false
     this.prompt()
+    save()
   }
 
   async run(cmd, args) {

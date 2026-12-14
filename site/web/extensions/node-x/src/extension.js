@@ -4,10 +4,10 @@ import { ScratchFS, registerSearch, ROOT, DEPS_ROOT, uri, zip, toBase64, idbSet 
 import { load } from '../core/script.js'
 import { initEsbuild } from './bundle.js'
 import { setRuntime } from './run.js'
-import { openShell, Shell } from './shell.js'
+import { openShell, Shell, initShellState, isWeb } from './shell.js'
 import { rel } from './run.js'
 import { ensureDeps, ensureNodeTypes, typesPending, depsDir, nodeTypesDir, READY, installedBefore } from './install.js'
-import { reloadIfRunning } from './web.js'
+import { reloadIfRunning, adoptPanel } from './web.js'
 import { activateGit } from './git.js'
 
 export async function activate(ctx) {
@@ -23,6 +23,7 @@ export async function activate(ctx) {
   setRuntime(runtime)
   initEsbuild(at('vendor/esbuild/esbuild.wasm')).catch((e) => console.error('node-x: esbuild', e))
 
+  initShellState(ctx)
   const shells = new Map() // terminal -> Shell
   const newShell = (show = true) => {
     const [t, shell] = openShell(ctx, fs, core, show)
@@ -45,13 +46,17 @@ export async function activate(ctx) {
     if (doc.isDirty) await doc.save()
     // A preview that's already running reruns on save, a Run just brings it back up.
     if (reloadIfRunning(doc.uri.path)) return
+    await typeInShell((path) => path, doc.uri.path)
+  }
+  /** Types a command for a file into a free shell, or a new one, the way you'd type it. */
+  const typeInShell = async (command, file) => {
     let t = [...shells.keys()].reverse().find((t) => !shells.get(t).busy && !shells.get(t).proc)
     t ??= newShell(false)
     t.show(true)
     const shell = shells.get(t)
-    const name = rel(doc.uri.path)
+    const name = rel(file)
     const path = name.startsWith('/') ? name : `${shell.cwd === ROOT ? '.' : '~'}/${name}`
-    await shell.type(/[\s'"]/.test(path) ? `'${path.replace(/'/g, `'\\''`)}'` : path)
+    return shell.type(command(/[\s'"]/.test(path) ? `'${path.replace(/'/g, `'\\''`)}'` : path))
   }
   ctx.subscriptions.push(
     vscode.window.onDidCloseTerminal((t) => shells.delete(t)),
@@ -60,6 +65,18 @@ export async function activate(ctx) {
       if (e.document === vscode.window.activeTextEditor?.document) runnable()
     }),
     vscode.commands.registerCommand('node-x.run', runFile),
+    // A preview tab open before a page reload comes back empty: run its file in it again, from a shell like before.
+    vscode.window.registerWebviewPanelSerializer('nodeXWeb', {
+      async deserializeWebviewPanel(panel, state) {
+        const file = state?.file
+        const bytes = typeof file === 'string' && fs.read(file)
+        if (!bytes) return panel.dispose()
+        adoptPanel(file, panel)
+        const command = (path) => (isWeb(core, bytes) ? path : `web ${path}`)
+        // Two tabs can come back at once and pick the same free shell, the second one then gets a new shell.
+        if (!(await typeInShell(command, file))) await typeInShell(command, file)
+      },
+    }),
     vscode.commands.registerCommand('node-x.runWeb', runFile),
     vscode.window.registerTerminalProfileProvider('node-x.shell', {
       provideTerminalProfile: () => new vscode.TerminalProfile({ name: 'node-x', pty: new Shell({ fs, core, ctx }).pty }),

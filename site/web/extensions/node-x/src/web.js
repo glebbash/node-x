@@ -6,6 +6,7 @@ import * as vscode from 'vscode'
 import { prepare, rel } from './run.js'
 
 const running = new Map() // file -> { panel, term, reload }
+const adopted = new Map() // file -> a panel from before a page reload, waiting for its run to start again
 
 const PRELUDE = `
 const vscode = acquireVsCodeApi()
@@ -38,11 +39,13 @@ const CSP =
   "script-src 'unsafe-inline' 'unsafe-eval' blob: data: *; connect-src *; worker-src blob: data:; frame-src *"
 
 const esc = (s) => s.replace(/<\/script/gi, '<\\/script')
+// The page remembers which file it shows, so after a reload the extension can run that file again in it.
+const prelude = (file) => `${PRELUDE}vscode.setState(${JSON.stringify({ file }).replace(/</g, '\\u003c')})\n`
 
-function page(body, script) {
+function page(file, body, script) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{background:#fff;color:#111}body{padding:0}</style>
-<script>${PRELUDE}</script></head><body>${body}${script ? `<script type="module">${esc(script)}</script>` : ''}</body></html>`
+<script>${prelude(file)}</script></head><body>${body}${script ? `<script type="module">${esc(script)}</script>` : ''}</body></html>`
 }
 
 async function render(fs, core, file, term) {
@@ -50,12 +53,12 @@ async function render(fs, core, file, term) {
     const html = new TextDecoder().decode(fs.read(file))
     // The page's own markup, with the console hook and the CSP put in front.
     return html.includes('<head>')
-      ? html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${CSP}"><script>${PRELUDE}</script>`)
-      : page(html, '')
+      ? html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${CSP}"><script>${prelude(file)}</script>`)
+      : page(file, html, '')
   }
   const out = await prepare({ fs, core, file, mode: 'node-x', platform: 'browser', term })
-  if (!out) return page(`<pre style="color:#b00;font:13px monospace;padding:12px">Couldn't build ${rel(file)}, see the terminal.</pre>`, '')
-  return page('', out.code)
+  if (!out) return page(file, `<pre style="color:#b00;font:13px monospace;padding:12px">Couldn't build ${rel(file)}, see the terminal.</pre>`, '')
+  return page(file, '', out.code)
 }
 
 /** Creates the panel in the group left of the active editor, making that group if there's none (like LO's WASM-4). */
@@ -77,6 +80,20 @@ async function createPanel(title) {
   return panel
 }
 
+/** A preview tab VS Code brought back after a page reload: the next run of its file shows in it. */
+export function adoptPanel(file, panel) {
+  adopted.get(file)?.dispose()
+  panel.webview.options = { enableScripts: true }
+  adopted.set(file, panel)
+  // Closed if nothing runs the file in it.
+  setTimeout(() => {
+    if (adopted.get(file) === panel) {
+      adopted.delete(file)
+      panel.dispose()
+    }
+  }, 15000)
+}
+
 /** Is this file shown in a preview right now? Then a Run reloads it instead of starting another one. */
 export function reloadIfRunning(file) {
   const r = running.get(file)
@@ -90,7 +107,9 @@ export function reloadIfRunning(file) {
 export async function runPreview(fs, core, file, term) {
   // One preview per file: a second run takes over from the first.
   running.get(file)?.panel.dispose()
-  const panel = await createPanel(`web: ${rel(file)}`)
+  const old = adopted.get(file)
+  adopted.delete(file)
+  const panel = old ?? (await createPanel(`web: ${rel(file)}`))
   return new Promise((resolve) => {
     let interrupted = false
     const reload = async () => {

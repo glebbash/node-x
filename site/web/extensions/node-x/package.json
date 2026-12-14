@@ -14,7 +14,8 @@
     "onStartupFinished",
     "onTerminalProfile:node-x.shell",
     "onCommand:node-x.ensureShell",
-    "onCommand:node-x.newShell"
+    "onCommand:node-x.newShell",
+    "onWebviewPanel:nodeXWeb"
   ],
   "capabilities": {
     "virtualWorkspaces": true,
