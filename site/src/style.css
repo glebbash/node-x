@@ -189,7 +189,7 @@ section + section { border-top: 1px solid var(--line); }
 
 .facts ul, .more ul { padding-left: 1.1em; margin: 0; max-width: 760px; }
 .facts li, .more li { margin: 0 0 10px; }
-.play-teaser p, .catch p { max-width: 720px; margin: 0 0 16px; }
+.play-teaser p { max-width: 720px; margin: 0 0 16px; }
 .more code { white-space: normal; word-break: break-all; }
 
 footer {
