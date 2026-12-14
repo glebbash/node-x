@@ -217,20 +217,24 @@ export default function init(modules) {
 
     // node-x's settings for loose scripts: ESM, top-level await, .ts imports, Node's types.
     const origSettings = host.getCompilationSettings
+    // The same object while nothing changed: TypeScript keys its resolution caches by the options object.
+    let last = null
     host.getCompilationSettings = () => {
       const o = origSettings.call(host)
-      let roots = []
+      let roots
       try {
         roots = project.getRootFiles()
       } catch {}
-      const nx = roots.filter((f) => fileData(f)?.nodeX)
+      // A project that's closing has no root files anymore (TypeScript still asks for its settings then).
+      const nx = (roots ?? []).filter((f) => fileData(f)?.nodeX)
       if (!nx.length) return o
       // --web scripts are browser code: Node's types only when a Node script is in the project too.
       const node = nx.find((f) => !fileData(f).web)
       const typesDir = node && nodeTypes(node)
       const ready = !!node && exists(`${typesDir}/${READY}`)
       if (node && !ready) waitFor(`${typesDir}/${READY}`, node)
-      return {
+      if (last && last.o === o && last.typesDir === typesDir && last.ready === ready) return last.settings
+      const settings = {
         ...o,
         module: ts.ModuleKind.ESNext,
         moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -244,6 +248,8 @@ export default function init(modules) {
         typeRoots: ready ? [`${typesDir}/node_modules/@types`] : [],
         types: ready ? ['node'] : [],
       }
+      last = { o, typesDir, ready, settings }
+      return settings
     }
 
     const proxy = Object.create(null)
