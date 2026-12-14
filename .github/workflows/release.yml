@@ -81,10 +81,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      # The notes are the commit subjects since the last tag, without release commits.
+      # (GitHub's generated notes list only PRs, and add "by @author" to each one.)
+      - name: release notes
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          prev="$(git describe --tags --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)"
+          range="${prev:+$prev..}$GITHUB_SHA"
+          git log --no-merges --format='- %s' "$range" | grep -vE '^- chore: release( |$)' > notes.md || true
+          [ -s notes.md ] || echo "- No changes listed" > notes.md
+          if [ -n "$prev" ]; then
+            printf '\nFull changelog: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$prev" "$TAG" >> notes.md
+          fi
+          cat notes.md
       - name: checksums and release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -93,4 +109,4 @@ jobs:
           cd dist
           sha256sum node-x-* > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes ./*
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file ../notes.md ./*
