@@ -12,7 +12,7 @@ const dec = new TextDecoder()
 const C = { dim: (s) => `\x1b[2m${s}\x1b[22m`, bold: (s) => `\x1b[1m${s}\x1b[22m`, green: (s) => `\x1b[32m${s}\x1b[39m`, blue: (s) => `\x1b[34m${s}\x1b[39m`, red: (s) => `\x1b[31m${s}\x1b[39m` }
 const history = []
 
-const HELP = `${C.bold('node-x playground shell')}
+const HELP = `${C.bold('node-x web shell')}
 
   ${C.green('./hello.ts')} [args]          run a script by its shebang (node-x or node)
   ${C.green('node-x')} <script> [args]     run with npm: imports installed
@@ -95,7 +95,7 @@ export class Shell {
       onDidClose: this._close.event,
       open: (dim) => {
         if (dim) this.setSize(dim)
-        this.out(C.dim('node-x playground · scripts run in your browser · type help\n'))
+        this.out(C.dim('node-x web · scripts run in your browser · type help\n'))
         this.prompt()
       },
       close: () => this.proc?.interrupt(),

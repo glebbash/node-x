@@ -1,4 +1,4 @@
-// The node-x playground extension: the scratch file system, the shell, script runs and installs for the editor.
+// The node-x web extension: the scratch file system, the shell, script runs and installs for the editor.
 import * as vscode from 'vscode'
 import { ScratchFS, registerSearch, ROOT, DEPS_ROOT, uri, zip, toBase64, idbSet } from './fs.js'
 import { load } from '../core/script.js'
@@ -45,7 +45,7 @@ export async function activate(ctx) {
         const name = k.slice(ROOT.length + 1)
         files.push(e.type === vscode.FileType.Directory ? [name + '/', new Uint8Array()] : [name, e.data])
       }
-      await vscode.commands.executeCommand('playground.download', 'node-x-playground.zip', 'application/zip', toBase64(zip(files)))
+      await vscode.commands.executeCommand('playground.download', 'node-x-web.zip', 'application/zip', toBase64(zip(files)))
     }),
     vscode.commands.registerCommand('node-x.reset', async () => {
       await idbSet([])
@@ -54,7 +54,7 @@ export async function activate(ctx) {
     vscode.commands.registerCommand('node-x.about', () => {
       vscode.window
         .showInformationMessage(
-          'node-x playground: VS Code in your browser running single-file Node scripts with npm: imports. Nothing is uploaded and nothing needs an account. Files stay in this browser.',
+          'node-x web: VS Code in your browser running single-file Node scripts with npm: imports. Nothing is uploaded and nothing needs an account. Files stay in this browser.',
           { modal: true },
           'node-x.dev',
           'Source on GitHub',

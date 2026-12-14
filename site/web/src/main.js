@@ -10,8 +10,8 @@ if (!self.crossOriginIsolated) {
 create(document.body, {
   productConfiguration: {
     enableTelemetry: false,
-    nameShort: 'node-x playground',
-    nameLong: 'node-x playground',
+    nameShort: 'node-x web',
+    nameLong: 'node-x web',
     // No extension gallery: Microsoft's Marketplace is only for Microsoft's products.
     extensionsGallery: undefined,
     extensionEnabledApiProposals: {
@@ -51,7 +51,7 @@ create(document.body, {
     'terminal.integrated.initialHint': false,
     'workbench.tips.enabled': false,
   },
-  windowIndicator: { label: 'node-x playground', tooltip: 'About the node-x playground', command: 'node-x.about' },
+  windowIndicator: { label: 'node-x web', tooltip: 'About node-x web', command: 'node-x.about' },
   commands: [
     {
       // Replaces the terminal profile picker with the only profile there is.

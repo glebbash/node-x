@@ -1,6 +1,6 @@
 {
   "name": "node-x",
-  "displayName": "node-x playground",
+  "displayName": "node-x web",
   "description": "Runs single-file Node scripts with npm: imports in the browser: a scratch file system, a shell, installs from the npm registry and editor types.",
   "publisher": "node-x-playground",
   "version": "0.0.1",
@@ -47,7 +47,7 @@
       { "command": "node-x.ensureShell", "title": "Open a shell if there's none", "category": "Terminal" },
       { "command": "node-x.download", "title": "Download the playground as a zip", "category": "node-x" },
       { "command": "node-x.reset", "title": "Reset the playground to the samples", "category": "node-x" },
-      { "command": "node-x.about", "title": "About the node-x playground", "category": "node-x" }
+      { "command": "node-x.about", "title": "About node-x web", "category": "node-x" }
     ],
     "configurationDefaults": {
       "terminal.integrated.defaultProfile.linux": "node-x",

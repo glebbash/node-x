@@ -1,6 +1,6 @@
 // What a new playground starts with. Scratch: Reset brings these back.
 export const SAMPLES = {
-  'README.md': `# node-x playground
+  'README.md': `# node-x web
 
 Scripts here run in your browser. Nothing is uploaded and there's no account.
 Files are saved in this browser only.
