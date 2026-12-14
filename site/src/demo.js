@@ -250,9 +250,15 @@
       if (this.typing !== null) lines.push(`<span class="p">$</span> ${esc(this.typing)}<span class="cursor"></span>`);
       this.termEl.innerHTML = lines.join('\n');
       this.termEl.scrollTop = this.termEl.scrollHeight;
-      this.folderEl.innerHTML = this.folder
+      // render() runs on every typed character. Rebuilding the files list each
+      // time would restart the new file's pop animation, so only touch it on a change.
+      const folderHtml = this.folder
         .map((f) => `<span class="file${f.fresh ? ' new' : ''}">${esc(f.name)}</span>`)
         .join('');
+      if (folderHtml !== this.folderHtml) {
+        this.folderEl.innerHTML = folderHtml;
+        this.folderHtml = folderHtml;
+      }
     }
 
     async run(actions, sleep) {
