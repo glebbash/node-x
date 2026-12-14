@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>node-x: npm packages in a single Node script</title>
+  <meta name="description" content="Start with a plain Node script. When it needs a package, add -x to the shebang. Rename it to .ts and the types just work. No package.json, no node_modules, no tsconfig.">
+  <meta property="og:title" content="node-x">
+  <meta property="og:description" content="npm packages and TypeScript in a single Node script. No package.json, no node_modules, no tsconfig.">
+  <meta property="og:url" content="https://node-x.dev/">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="/">node<span>-x</span></a>
+    <nav>
+      <a href="/play/">Playground</a>
+      <a href="https://github.com/glebbash/node-x/blob/main/docs/problem.md">Why</a>
+      <a href="https://github.com/glebbash/node-x">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>npm packages in a single Node&nbsp;script</h1>
+      <p class="lead">Start with a plain <code>#!/usr/bin/env node</code> script. When it needs a package, add <code>-x</code> to the shebang and import <code>npm:chalk@6.0.1</code>. Rename it to <code>.ts</code> and the types just work.</p>
+      <p class="lead">No <code>package.json</code>, no <code>node_modules</code>, no <code>tsconfig.json</code>. Just the file.</p>
+
+      <div class="install" id="install">
+        <code><span class="prompt">$</span> <span id="install-cmd">curl -fsSL https://node-x.dev/install.sh | bash</span></code>
+        <button type="button" class="copy" data-copy="install-cmd" aria-label="Copy the install command">Copy</button>
+      </div>
+      <p class="small">Linux, macOS and WSL. One 2 MB binary in <code>~/.local/bin</code>. <a href="#install-more">Other ways</a></p>
+
+      <p class="actions">
+        <a class="button" href="/play/">Try it in the browser</a>
+        <a class="button ghost" href="https://github.com/glebbash/node-x">Source on GitHub</a>
+      </p>
+    </section>
+
+    <section class="demo" id="demo" aria-label="The same script, written twice">
+      <div class="steps" role="tablist" aria-label="Demo steps">
+        <button type="button" role="tab" data-step="0">1. A plain script</button>
+        <button type="button" role="tab" data-step="1">2. It needs a package</button>
+        <button type="button" role="tab" data-step="2">3. You want types</button>
+      </div>
+      <p class="caption" id="caption" aria-live="polite">A plain Node script. One file, runs anywhere Node does.</p>
+      <div class="lanes" id="lanes">
+        <!-- filled in by demo.js; this is the end state for anyone without JS -->
+        <div class="lane">
+          <div class="lane-title">with node-x</div>
+          <div class="panel editor"><div class="tab">hello.ts</div><pre><span class="c">#!/usr/bin/env node-x</span>
+<span class="k">import</span> chalk <span class="k">from</span> <span class="s">'npm:chalk@6.0.1'</span>
+
+<span class="k">const</span> name = process.argv[2] ?? <span class="s">'world'</span>
+console.log(<span class="s">`Hello, </span>${chalk.green(name)}<span class="s">!`</span>)</pre></div>
+          <div class="panel term"><pre><span class="p">$</span> ./hello.ts
+Hello, <span class="g">world</span>!</pre></div>
+          <div class="folder"><span class="file">hello.ts</span></div>
+        </div>
+        <div class="lane">
+          <div class="lane-title">the usual way</div>
+          <div class="panel term"><pre><span class="p">$</span> npm init -y
+<span class="p">$</span> npm i chalk
+<span class="p">$</span> npm pkg set type=module
+<span class="p">$</span> npm i -D typescript @types/node
+<span class="p">$</span> npx tsc --init
+<span class="p">$</span> <span class="c"># edit tsconfig.json until it agrees with Node</span></pre></div>
+          <div class="folder"><span class="file">hello.ts</span><span class="file">package.json</span><span class="file">package-lock.json</span><span class="file">node_modules/</span><span class="file">tsconfig.json</span></div>
+        </div>
+      </div>
+      <p class="demo-controls"><button type="button" id="replay" class="link">Replay</button></p>
+    </section>
+
+    <section class="facts">
+      <h2>What it is</h2>
+      <ul>
+        <li><strong>Still Node.</strong> Your script runs on plain <code>node</code> with a small resolver hook. Not a new runtime.</li>
+        <li><strong>Versions live in the file.</strong> <code>npm:chalk@6.0.1</code> in the import, <code>--node=24</code> in the shebang if you care. Send the file to a coworker and it runs the same.</li>
+        <li><strong>Nothing lands next to your script.</strong> Packages go into a shared cache. Scripts with the same imports share one install.</li>
+        <li><strong>Types before the first run.</strong> One TypeScript plugin for VS Code and friends. Type <code>'npm:chalk@</code> and it lists the versions.</li>
+        <li><strong>Costs nothing to keep around.</strong> One 2 MB binary that sits there until a script asks for it.</li>
+      </ul>
+    </section>
+
+    <section class="play-teaser">
+      <h2>Try it without installing</h2>
+      <p>The <a href="/play/">playground</a> is VS Code in your browser with node-x scripts that run right there: <code>npm:</code> imports come straight from the npm registry, and Node's basics like <code>process</code>, <code>fs</code> and <code>path</code> work on files saved in your browser. Good for poking at a JSON dump, trying a package, or drawing something on a canvas.</p>
+      <p><a class="button" href="/play/">Open the playground</a></p>
+    </section>
+
+    <section class="catch">
+      <h2>What's the catch?</h2>
+      <p>None. node-x is MIT licensed and free. There's no account, no paid plan and nothing that phones home. It's one person's fix for a thing that bugged them for years, and the domain is just so the install line is shorter.</p>
+    </section>
+
+    <section class="more" id="install-more">
+      <h2>Other ways to install</h2>
+      <ul>
+        <li>The same script from the repo: <code>curl -fsSL https://raw.githubusercontent.com/glebbash/node-x/main/install.sh | bash</code></li>
+        <li>Windows and every build: <a href="https://github.com/glebbash/node-x/releases">releases on GitHub</a></li>
+        <li>From source: <code>cargo install --git https://github.com/glebbash/node-x</code></li>
+      </ul>
+      <p class="small">The script downloads the binary for your machine from GitHub releases, checks its sha256, then asks before it touches your editor settings.</p>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://github.com/glebbash/node-x">GitHub</a>
+    <a href="https://github.com/glebbash/node-x/blob/main/docs/problem.md">Why node-x exists</a>
+    <a href="https://github.com/glebbash/node-x/blob/main/docs/guide.md">Guide</a>
+    <a href="https://github.com/glebbash/node-x/blob/main/LICENSE">MIT</a>
+  </footer>
+
+  <script src="/demo.js" defer></script>
+</body>
+</html>
