@@ -11,6 +11,7 @@ const CACHE = path.join(ROOT, '..', '.cache');
 type Config = {
   vscodeWeb: string;
   esbuildWasm: string;
+  isomorphicGit: string;
   defaultTheme: string;
   vendor: Record<string, string>;
   openVsx: Record<string, string>;
@@ -147,6 +148,11 @@ export async function buildWeb(out: string) {
   fs.cpSync(path.join(extSrc, 'ts-plugin'), path.join(ext, 'node_modules/node-x-ts-plugin-web'), { recursive: true });
   fs.mkdirSync(path.join(ext, 'vendor/esbuild'), { recursive: true });
   for (const f of ['esbuild.wasm', 'LICENSE.md']) fs.copyFileSync(path.join(esbuildDir, f), path.join(ext, 'vendor/esbuild', f));
+  // isomorphic-git for the Source Control view and the shell's git, like the LO playground: its UMD build has its
+  // dependencies inside and is loaded when git starts, with the bundled Buffer passed in (src/git.js).
+  const gitDir = await npmPackage('isomorphic-git', CFG.isomorphicGit);
+  fs.mkdirSync(path.join(ext, 'vendor/isomorphic-git'), { recursive: true });
+  for (const f of ['index.umd.min.js', 'LICENSE.md']) fs.copyFileSync(path.join(gitDir, f), path.join(ext, 'vendor/isomorphic-git', f));
   // Licenses of what's bundled in.
   const notices = Object.keys(CFG.vendor)
     .map((name) => {

@@ -12,5 +12,6 @@
   "openVsx": {
     "GitHub.github-vscode-theme": "6.3.5"
   },
-  "defaultTheme": "GitHub Dark Default"
+  "defaultTheme": "GitHub Dark Default",
+  "isomorphicGit": "1.44.14"
 }

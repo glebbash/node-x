@@ -48,6 +48,8 @@ VS Code in the browser (the github1s build of Code - OSS) with one extension of 
 - browser code (a `#!/usr/bin/env -S node-x --web` shebang, or `web file.ts`) runs in a preview tab left of the editor,
   like a process in the terminal that started it: its console goes there, Ctrl+C closes the tab, closing the tab ends it;
 - a TypeScript server plugin that gives `npm:` imports and Node their types.
+- local git from the LO playground on isomorphic-git: the Source Control view (stage, diff, commit, history) and a
+  `git` shell command (`status`, `add`, `restore`, `reset`, `commit`, `log`), on a repository kept with the files.
 
 What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.
 

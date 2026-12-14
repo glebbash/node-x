@@ -49,7 +49,17 @@
       { "command": "node-x.reset", "title": "Reset the files to the samples", "category": "node-x" },
       { "command": "node-x.about", "title": "About node-x web", "category": "node-x" },
       { "command": "node-x.run", "title": "Run", "category": "node-x", "icon": "$(play)" },
-      { "command": "node-x.runWeb", "title": "Run in a preview tab", "category": "node-x", "icon": "$(play)" }
+      { "command": "node-x.runWeb", "title": "Run in a preview tab", "category": "node-x", "icon": "$(play)" },
+      { "command": "node-x.git.commit", "title": "Commit", "category": "Git", "icon": "$(check)" },
+      { "command": "node-x.git.refresh", "title": "Refresh", "category": "Git", "icon": "$(refresh)" },
+      { "command": "node-x.git.history", "title": "History", "category": "Git", "icon": "$(history)" },
+      { "command": "node-x.git.stage", "title": "Stage Changes", "category": "Git", "icon": "$(add)" },
+      { "command": "node-x.git.stageAll", "title": "Stage All Changes", "category": "Git", "icon": "$(add)" },
+      { "command": "node-x.git.unstage", "title": "Unstage Changes", "category": "Git", "icon": "$(remove)" },
+      { "command": "node-x.git.unstageAll", "title": "Unstage All Changes", "category": "Git", "icon": "$(remove)" },
+      { "command": "node-x.git.discard", "title": "Discard Changes", "category": "Git", "icon": "$(discard)" },
+      { "command": "node-x.git.discardAll", "title": "Discard All Changes", "category": "Git", "icon": "$(discard)" },
+      { "command": "node-x.git.openChange", "title": "Open Change", "category": "Git" }
     ],
     "menus": {
       "editor/title": [
@@ -59,7 +69,26 @@
       "commandPalette": [
         { "command": "node-x.run", "when": "node-x.runnable && !node-x.web" },
         { "command": "node-x.runWeb", "when": "node-x.web" },
-        { "command": "node-x.ensureShell", "when": "false" }
+        { "command": "node-x.ensureShell", "when": "false" },
+        { "command": "node-x.git.stage", "when": "false" },
+        { "command": "node-x.git.unstage", "when": "false" },
+        { "command": "node-x.git.discard", "when": "false" },
+        { "command": "node-x.git.openChange", "when": "false" }
+      ],
+      "scm/title": [
+        { "command": "node-x.git.commit", "group": "navigation@1", "when": "scmProvider == node-x-git" },
+        { "command": "node-x.git.history", "group": "navigation@2", "when": "scmProvider == node-x-git" },
+        { "command": "node-x.git.refresh", "group": "navigation@3", "when": "scmProvider == node-x-git" }
+      ],
+      "scm/resourceGroup/context": [
+        { "command": "node-x.git.unstageAll", "group": "inline", "when": "scmProvider == node-x-git && scmResourceGroup == staged" },
+        { "command": "node-x.git.discardAll", "group": "inline@1", "when": "scmProvider == node-x-git && scmResourceGroup == changes" },
+        { "command": "node-x.git.stageAll", "group": "inline@2", "when": "scmProvider == node-x-git && scmResourceGroup == changes" }
+      ],
+      "scm/resourceState/context": [
+        { "command": "node-x.git.unstage", "group": "inline", "when": "scmProvider == node-x-git && scmResourceGroup == staged" },
+        { "command": "node-x.git.discard", "group": "inline@1", "when": "scmProvider == node-x-git && scmResourceGroup == changes" },
+        { "command": "node-x.git.stage", "group": "inline@2", "when": "scmProvider == node-x-git && scmResourceGroup == changes" }
       ]
     },
     "configurationDefaults": {

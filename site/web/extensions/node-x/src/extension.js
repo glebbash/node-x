@@ -8,6 +8,7 @@ import { openShell, Shell } from './shell.js'
 import { rel } from './run.js'
 import { ensureDeps, ensureNodeTypes, typesPending, depsDir, nodeTypesDir, READY } from './install.js'
 import { reloadIfRunning } from './web.js'
+import { activateGit } from './git.js'
 
 export async function activate(ctx) {
   const base = ctx.extensionUri.toString(true)
@@ -16,6 +17,7 @@ export async function activate(ctx) {
   const fresh = await fs.load()
   ctx.subscriptions.push(vscode.workspace.registerFileSystemProvider('scratch', fs, { isCaseSensitive: true }))
   ctx.subscriptions.push(...registerSearch(fs))
+  activateGit(ctx, fs)
 
   const [core, runtime] = await Promise.all([load(at('core/script.wasm')), fetch(at('runtime.js')).then((r) => r.text())])
   setRuntime(runtime)

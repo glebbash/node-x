@@ -5,11 +5,12 @@ import { ROOT, parent, uri } from './fs.js'
 import { prepare, start, rel } from './run.js'
 import { versions } from './install.js'
 import { runPreview } from './web.js'
+import { gitApi } from './git.js'
 
 const VERSION = '0.5.1'
 const enc = new TextEncoder()
 const dec = new TextDecoder()
-const C = { dim: (s) => `\x1b[2m${s}\x1b[22m`, bold: (s) => `\x1b[1m${s}\x1b[22m`, green: (s) => `\x1b[32m${s}\x1b[39m`, blue: (s) => `\x1b[34m${s}\x1b[39m`, red: (s) => `\x1b[31m${s}\x1b[39m` }
+const C = { dim: (s) => `\x1b[2m${s}\x1b[22m`, bold: (s) => `\x1b[1m${s}\x1b[22m`, green: (s) => `\x1b[32m${s}\x1b[39m`, blue: (s) => `\x1b[34m${s}\x1b[39m`, red: (s) => `\x1b[31m${s}\x1b[39m`, yellow: (s) => `\x1b[33m${s}\x1b[39m` }
 const history = []
 
 const HELP = `${C.bold('node-x web shell')}
@@ -19,6 +20,7 @@ const HELP = `${C.bold('node-x web shell')}
   ${C.green('node-x versions')} <package>  a package's versions, latest first
   ${C.green('web')} <file>                 run browser code (or an .html file) in a preview tab
   ls  cat  cd  pwd  mkdir  touch  rm  mv  cp  echo  clear
+  ${C.green('git')} <command>              status, add, restore, reset, commit, log
   download                    save the workspace as a zip
   reset                       put the sample files back (deletes your changes)
 
@@ -277,7 +279,7 @@ export class Shell {
     const dirPart = slash >= 0 ? word.slice(0, slash + 1) : ''
     const base = word.slice(slash + 1)
     if (first && !word.includes('/')) {
-      candidates = ['node-x', 'web', 'ls', 'cat', 'cd', 'pwd', 'mkdir', 'touch', 'rm', 'mv', 'cp', 'echo', 'clear', 'help', 'download', 'reset']
+      candidates = ['node-x', 'web', 'git', 'ls', 'cat', 'cd', 'pwd', 'mkdir', 'touch', 'rm', 'mv', 'cp', 'echo', 'clear', 'help', 'download', 'reset']
         .filter((c) => c.startsWith(base))
         .map((c) => [c, false])
     } else {
@@ -298,6 +300,99 @@ export class Shell {
     } else if (candidates.length > 1) {
       this.write('\r\n' + candidates.map(([c, d]) => (d ? C.blue(c + '/') : c)).join('  ') + '\r\n')
       this.redraw()
+    }
+  }
+
+  /** git status, add, restore, reset, commit and log, on the repository behind the Source Control view (git.js). */
+  async git([sub, ...args]) {
+    const fatal = (message) => {
+      this.err(`fatal: ${message}\n`)
+      return 128
+    }
+    const subs = ['status', 'add', 'restore', 'reset', 'commit', 'log']
+    if (!sub) {
+      this.err(`usage: git <${subs.join('|')}> ...\n`)
+      return 1
+    }
+    if (!subs.includes(sub)) {
+      this.err(`git: '${sub}' is not a git command here (${subs.join(', ')})\n`)
+      return 1
+    }
+    // The repository is the workspace, paths become relative to it.
+    const specs = (paths) =>
+      paths.map((p) => {
+        const abs = this.resolve(p)
+        if (abs !== ROOT && !abs.startsWith(ROOT + '/')) throw new Error(`${p}: outside the repository`)
+        return abs.slice(ROOT.length + 1)
+      })
+    try {
+      const git = await gitApi()
+      switch (sub) {
+        case 'status': {
+          const { staged, unstaged } = await git.status()
+          const label = { added: 'new file:   ', modified: 'modified:   ', deleted: 'deleted:    ' }
+          const section = (title, color, lines) => (lines.length ? `${title}\n${lines.map((l) => `        ${color(l)}`).join('\n')}\n\n` : '')
+          const text =
+            section('Changes to be committed:', C.green, staged.map((c) => label[c.status] + c.rel)) +
+            section('Changes not staged for commit:', C.red, unstaged.filter((c) => c.status !== 'untracked').map((c) => label[c.status] + c.rel)) +
+            section('Untracked files:', C.red, unstaged.filter((c) => c.status === 'untracked').map((c) => c.rel))
+          this.out('On branch main\n' + (text || 'nothing to commit, working tree clean\n'))
+          return 0
+        }
+        case 'add':
+          if (!args.length) {
+            this.out('Nothing specified, nothing added.\n')
+            return 0
+          }
+          await git.add(specs(args))
+          return 0
+        case 'restore': {
+          const staged = args.includes('--staged')
+          const paths = args.filter((a) => a !== '--staged')
+          if (!paths.length) return fatal('you must specify path(s) to restore')
+          await (staged ? git.unstage : git.restore)(specs(paths))
+          return 0
+        }
+        case 'reset': {
+          const paths = args.filter((a) => a !== '--')
+          if (!paths.length) return fatal('specify the path(s) to unstage')
+          await git.unstage(specs(paths))
+          return 0
+        }
+        case 'commit': {
+          let all = false,
+            message
+          for (let i = 0; i < args.length; i++) {
+            if (args[i] === '-a') all = true
+            else if (args[i] === '-m') message = args[++i]
+            else if (args[i] === '-am') {
+              all = true
+              message = args[++i]
+            } else return fatal(`unsupported argument '${args[i]}'`)
+          }
+          if (!message) {
+            this.err('Aborting commit due to empty commit message.\n')
+            return 1
+          }
+          const { oid } = await git.commit(message, all)
+          this.out(`[main ${oid.slice(0, 7)}] ${message}\n`)
+          return 0
+        }
+        case 'log':
+          for (const e of await git.log()) {
+            const { name, email, timestamp } = e.commit.author
+            this.out(
+              `${C.yellow(`commit ${e.oid}`)}\nAuthor: ${name} <${email}>\nDate:   ${new Date(timestamp * 1000).toLocaleString()}\n\n    ${e.commit.message.trim().split('\n').join('\n    ')}\n\n`,
+            )
+          }
+          return 0
+      }
+    } catch (e) {
+      if (e?.message === 'nothing to commit') {
+        this.out('nothing to commit, working tree clean\n')
+        return 1
+      }
+      return fatal(e?.message ?? String(e))
     }
   }
 
@@ -453,6 +548,8 @@ export class Shell {
         if (ok === 'Reset') await vscode.commands.executeCommand('node-x.reset')
         return 0
       }
+      case 'git':
+        return this.git(args)
       case 'web': {
         need(1, '<file>')
         const p = this.resolve(args[0])

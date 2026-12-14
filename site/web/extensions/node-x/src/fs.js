@@ -221,7 +221,7 @@ const globToRegExp = (g) =>
   )
 function* filesUnder(fs, folder) {
   const base = folder.path.replace(/\/+$/, '')
-  for (const [k, e] of fs.entries) if (e.type === FILE && k.startsWith(base + '/') && kept(k)) yield [k, e]
+  for (const [k, e] of fs.entries) if (e.type === FILE && k.startsWith(base + '/') && kept(k) && !k.includes('/.git/')) yield [k, e]
 }
 
 export function registerSearch(fs) {
