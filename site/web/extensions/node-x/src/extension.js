@@ -7,6 +7,7 @@ import { setRuntime } from './run.js'
 import { openShell, Shell } from './shell.js'
 import { rel } from './run.js'
 import { ensureDeps, ensureNodeTypes } from './install.js'
+import { reloadIfRunning } from './web.js'
 
 export async function activate(ctx) {
   const base = ctx.extensionUri.toString(true)
@@ -40,6 +41,8 @@ export async function activate(ctx) {
     const doc = target instanceof vscode.Uri ? await vscode.workspace.openTextDocument(target) : vscode.window.activeTextEditor?.document
     if (!doc || doc.uri.scheme !== 'scratch') return
     if (doc.isDirty) await doc.save()
+    // A preview that's already running reruns on save, a Run just brings it back up.
+    if (reloadIfRunning(doc.uri.path)) return
     let t = [...shells.keys()].reverse().find((t) => !shells.get(t).busy && !shells.get(t).proc)
     t ??= newShell(false)
     t.show(true)

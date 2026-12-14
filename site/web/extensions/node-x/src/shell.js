@@ -4,7 +4,7 @@ import * as vscode from 'vscode'
 import { ROOT, parent, uri } from './fs.js'
 import { prepare, start, rel } from './run.js'
 import { versions } from './install.js'
-import { openPreview } from './web.js'
+import { runPreview } from './web.js'
 
 const VERSION = '0.5.1'
 const enc = new TextEncoder()
@@ -172,6 +172,7 @@ export class Shell {
         this.write('^C\n')
         return this.proc.interrupt()
       }
+      if (!this.proc.input) return
       if (this.raw) return this.proc.input(data)
       // Cooked mode: echo, edit, send whole lines.
       for (const ch of data) {
@@ -457,8 +458,7 @@ export class Shell {
         need(1, '<file>')
         const p = this.resolve(args[0])
         if (!fs.read(p)) throw new Error(`${args[0]}: no such file`)
-        await openPreview(this.ctx, this.fs, this.core, p, this)
-        return 0
+        return runPreview(this.fs, this.core, p, this)
       }
       case 'node-x': {
         const flags = this.core.parseFlags(args)
@@ -532,8 +532,7 @@ export class Shell {
     }
     // Browser code: `--web` in the shebang (or on the command line) shows it in a preview tab.
     if (mode === 'node-x' && (web || isWeb(this.core, this.fs.read(file)))) {
-      await openPreview(this.ctx, this.fs, this.core, file, this)
-      return 0
+      return runPreview(this.fs, this.core, file, this)
     }
     let cancelled = false
     this.cancel = () => {
