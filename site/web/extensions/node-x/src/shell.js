@@ -488,9 +488,9 @@ export class Shell {
           this.err(`node-x: \`node-x ${sub}\` isn't part of node-x web. The editor here already checks types as you type.\n`)
           return 1
         }
-        const unknown = flags.flags.filter((f) => f !== '--watch' && f !== '--web')
+        const unknown = flags.flags.filter((f) => f !== '--watch')
         if (unknown.length) this.err(C.dim(`node-x: ignoring ${unknown.join(' ')} in node-x web\n`))
-        return this.script(this.resolve(sub === 'run' ? rest[1] : rest[0]), rest.slice(sub === 'run' ? 2 : 1), 'node-x', flags.flags.includes('--web'))
+        return this.script(this.resolve(sub === 'run' ? rest[1] : rest[0]), rest.slice(sub === 'run' ? 2 : 1), 'node-x', flags.web)
       }
     }
     if (cmd.includes('/')) {
@@ -559,7 +559,7 @@ export function isWeb(core, bytes) {
   if (!bytes || bytes[0] !== 35 || bytes[1] !== 33) return false
   const first = dec.decode(bytes.subarray(0, 300)).split('\n')[0]
   const info = core.analyze(first)
-  return info.nodeX && info.flags.includes('--web')
+  return info.nodeX && info.web
 }
 
 export function openShell(ctx, fs, core, show = true) {

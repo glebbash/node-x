@@ -225,9 +225,11 @@ export default function init(modules) {
       } catch {}
       const nx = roots.filter((f) => fileData(f)?.nodeX)
       if (!nx.length) return o
-      const typesDir = nodeTypes(nx[0])
-      const ready = exists(`${typesDir}/${READY}`)
-      if (!ready) waitFor(`${typesDir}/${READY}`, nx[0])
+      // --web scripts are browser code: Node's types only when a Node script is in the project too.
+      const node = nx.find((f) => !fileData(f).web)
+      const typesDir = node && nodeTypes(node)
+      const ready = !!node && exists(`${typesDir}/${READY}`)
+      if (node && !ready) waitFor(`${typesDir}/${READY}`, node)
       return {
         ...o,
         module: ts.ModuleKind.ESNext,

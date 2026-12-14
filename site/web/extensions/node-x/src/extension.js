@@ -33,7 +33,7 @@ export async function activate(ctx) {
     const doc = vscode.window.activeTextEditor?.document
     const node = doc?.uri.scheme === 'scratch' && doc.lineCount > 0 && core.analyze(doc.lineAt(0).text)
     vscode.commands.executeCommand('setContext', 'node-x.runnable', !!node?.nodeX)
-    vscode.commands.executeCommand('setContext', 'node-x.web', !!node?.nodeX && node.flags.includes('--web'))
+    vscode.commands.executeCommand('setContext', 'node-x.web', !!node?.nodeX && node.web)
   }
   runnable()
   const runFile = async (target) => {

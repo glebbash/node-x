@@ -248,6 +248,15 @@ if (process.env.NODE_X_BIN) {
   check(diags.length === 0, 'loose.ts: a file node-x never runs keeps its node_modules' + describe(diags))
 }
 
+// --web scripts get no Node types, the same rule as src/script.rs.
+{
+  const { createRequire } = await import('node:module')
+  const plugin = createRequire(import.meta.url)(path.resolve(tsdkLib, '..', 'node_modules', 'node-x-ts-plugin'))._internal
+  check(plugin.isWebScript('#!/usr/bin/env -S node-x --node 24 --web\n'), 'isWebScript: --web after --node <range>')
+  check(!plugin.isWebScript('#!/usr/bin/env -S node-x --node=24\n'), 'isWebScript: a Node script')
+  check(!plugin.isWebScript('#!/usr/bin/env node --web\n'), 'isWebScript: not a node-x shebang')
+}
+
 // The editor runs whatever TypeScript it already has.
 if (process.env.NODE_X_EXPECT_TS) {
   const running = (await request('status', {})).body.version

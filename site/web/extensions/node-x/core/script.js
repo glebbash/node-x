@@ -17,9 +17,9 @@ function wrap(instance) {
     return JSON.parse(json)
   }
   return {
-    /** { nodeX, node, flags, pins: [{name, spec}], hash, error } */
+    /** { nodeX, node, web, flags, pins: [{name, spec}], hash, error } */
     analyze: (source) => call(x.analyze, source),
-    /** { node, flags, used } */
+    /** { node, web, flags, used } */
     parseFlags: (args) => call(x.parse_flags, args.join('\0')),
   }
 }

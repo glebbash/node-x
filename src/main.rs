@@ -245,12 +245,27 @@ fn hook_path() -> Result<PathBuf, String> {
     Ok(p)
 }
 
+const WEB_URL: &str = "https://node-x.dev/web/";
+
+/// Does the script's shebang say `--web`? Unreadable files are left to `prepare`.
+fn is_web(p: &Path) -> bool {
+    fs::read_to_string(p).is_ok_and(|s| script::parse_shebang(&s).web)
+}
+
 fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
     let (cli, used) = script::parse_flags(args);
     let Some(script_arg) = args.get(used) else {
         return Err("no script given (try node-x --help)".into());
     };
     let script_path = PathBuf::from(script_arg);
+    if cli.web || is_web(&script_path) {
+        // Browser code: nothing to run it in here. Exit 1, it didn't run.
+        eprintln!(
+            "node-x: {} is browser code (--web), Node can't run it. Open it in node-x web: {WEB_URL}",
+            script_path.display()
+        );
+        return Ok(ExitCode::from(1));
+    }
     let p = prepare(&script_path, &cli, false, true)?;
 
     let mut cmd = Command::new(&p.node.bin);

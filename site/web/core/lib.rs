@@ -30,7 +30,7 @@ fn json_str(out: &mut String, s: &str) {
     out.push('"');
 }
 
-/// `{ nodeX, node, flags, pins: [{name, spec}], hash, error }`. `error` is the
+/// `{ nodeX, node, web, flags, pins: [{name, spec}], hash, error }`. `error` is the
 /// binary's message for a bad or conflicting pin, or for a pin that isn't an
 /// exact version (the binary also suggests one, which needs the registry).
 fn analyze_str(source: &str) -> String {
@@ -43,6 +43,7 @@ fn analyze_str(source: &str) -> String {
         Some(n) => json_str(&mut out, n),
         None => out.push_str("null"),
     }
+    out.push_str(if sb.web { ",\"web\":true" } else { ",\"web\":false" });
     out.push_str(",\"flags\":[");
     for (i, f) in sb.node_flags.iter().enumerate() {
         if i > 0 {
@@ -90,7 +91,7 @@ fn analyze_str(source: &str) -> String {
 }
 
 /// Parses command-line flags the way the binary does: returns
-/// `{ node, flags, used }` for a NUL-separated argument list.
+/// `{ node, web, flags, used }` for a NUL-separated argument list.
 fn flags_str(args: &str) -> String {
     let args: Vec<String> = if args.is_empty() {
         vec![]
@@ -103,6 +104,7 @@ fn flags_str(args: &str) -> String {
         Some(n) => json_str(&mut out, n),
         None => out.push_str("null"),
     }
+    out.push_str(if sb.web { ",\"web\":true" } else { ",\"web\":false" });
     out.push_str(",\"flags\":[");
     for (i, f) in sb.node_flags.iter().enumerate() {
         if i > 0 {

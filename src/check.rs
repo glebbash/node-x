@@ -133,8 +133,9 @@ fn slash(p: &Path) -> String {
 }
 
 /// The tsconfig for one script. Settings mirror the editor plugin
-/// (tsdk/node_modules/node-x-ts-plugin), keep both in sync.
-fn tsconfig(script: &Path, p: &crate::Prepared, node_types: &Path) -> serde_json::Value {
+/// (tsdk/node_modules/node-x-ts-plugin), keep both in sync. `node_types` is
+/// None for a `--web` script: browser types only, no Node.
+fn tsconfig(script: &Path, p: &crate::Prepared, node_types: Option<&Path>) -> serde_json::Value {
     let mut paths_map = serde_json::Map::new();
     if let Some(deps) = &p.deps {
         for pin in &p.pins {
@@ -154,6 +155,15 @@ fn tsconfig(script: &Path, p: &crate::Prepared, node_types: &Path) -> serde_json
     // node_modules folder nearby, which node-x never loads. Built-ins still
     // resolve to Node's types.
     paths_map.insert("*".into(), vec!["./no-node-modules/*"].into());
+    // The default libs have the DOM either way. A --web script just gets no
+    // Node types, so `process` or `node:fs` is an error there.
+    let (type_roots, types) = match node_types {
+        Some(t) => (
+            serde_json::json!([slash(&t.join("node_modules").join("@types"))]),
+            serde_json::json!(["node"]),
+        ),
+        None => (serde_json::json!([]), serde_json::json!([])),
+    };
     serde_json::json!({
         "//": "Written by node-x check. Safe to delete.",
         "compilerOptions": {
@@ -171,8 +181,8 @@ fn tsconfig(script: &Path, p: &crate::Prepared, node_types: &Path) -> serde_json
             "skipLibCheck": true,
             "erasableSyntaxOnly": true,
             "verbatimModuleSyntax": true,
-            "typeRoots": [slash(&node_types.join("node_modules").join("@types"))],
-            "types": ["node"],
+            "typeRoots": type_roots,
+            "types": types,
             "paths": paths_map,
         },
         "files": [slash(script)],
@@ -237,13 +247,22 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     let mut configs = vec![];
     for f in &files {
         let p = crate::prepare(f, &script::Shebang::default(), false, false)?;
-        let node_types = install::ensure_node_types(&p.node, p.node_range.as_deref(), false)?;
+        let web = fs::read_to_string(f).is_ok_and(|s| script::parse_shebang(&s).web);
+        let node_types = if web {
+            None
+        } else {
+            Some(install::ensure_node_types(
+                &p.node,
+                p.node_range.as_deref(),
+                false,
+            )?)
+        };
         if let Some(deps) = &p.deps {
             install::ensure_types(deps, &p.pins, &p.node, false)?;
         }
         let abs = fs::canonicalize(f).unwrap_or_else(|_| f.clone());
         let abs = PathBuf::from(abs.to_string_lossy().trim_start_matches(r"\\?\"));
-        let config = write_tsconfig(&abs, &tsconfig(&abs, &p, &node_types))?;
+        let config = write_tsconfig(&abs, &tsconfig(&abs, &p, node_types.as_deref()))?;
         configs.push((f.clone(), config));
     }
 

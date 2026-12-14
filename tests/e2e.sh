@@ -137,6 +137,20 @@ grep -qE 'TypeScript [0-9]+\.' <<<"$out"
 ! grep -q plain.ts <<<"$out"
 ls "$NODE_X_CACHE_DIR"/check/*/tsconfig.json >/dev/null
 
+echo "== --web scripts point to node-x web, and check gives them browser types"
+mkdir -p "$work/web"
+printf "#!/usr/bin/env -S node-x --web\nimport ms from 'npm:ms@2.1.3'\nconst n: number = ms('1s')\ndocument.title = String(n)\n" > "$work/web/page.ts"
+set +e; out="$("$bin" "$work/web/page.ts" 2>&1)"; code=$?; set -e
+echo "$out"
+[ "$code" = 1 ]
+grep -qF "https://node-x.dev/web/" <<<"$out"
+"$bin" check "$work/web/page.ts"
+printf "#!/usr/bin/env -S node-x --web\nconsole.log(process.argv)\n" > "$work/web/node-api.ts"
+set +e; out="$("$bin" check "$work/web/node-api.ts" 2>&1)"; code=$?; set -e
+echo "$out"
+[ "$code" = 1 ]
+grep -qF "node-api.ts(2,13)" <<<"$out"
+
 echo "== version suggestions"
 "$bin" versions ms | tee "$work/versions.out" | head -3
 grep -q '^2\.1\.3' "$work/versions.out"
