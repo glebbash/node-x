@@ -6,11 +6,13 @@ on:
       - 'docs/**'
       - '**/*.md'
       - LICENSE
+      - 'site/**'
   pull_request:
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
       - LICENSE
+      - 'site/**'
   workflow_call:
 
 jobs:
