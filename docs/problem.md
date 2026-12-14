@@ -163,7 +163,7 @@ console.log('Hello', chalk.green(name));
 Your coworker installs node-x once:
 
 ```sh
-curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
+curl -fsSL https://node-x.dev/install.sh | bash
 ```
 
 That puts one binary in `~/.local/bin` and asks whether to set up VS Code. Then `./hello.ts world` runs, and in the editor chalk and `process` have types and nothing is red.

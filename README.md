@@ -1,4 +1,9 @@
-# node-x
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
+    <img src="docs/wordmark-light.svg" alt="node-x" height="44">
+  </picture>
+</h1>
 
 **npm packages and proper TypeScript in a single Node script.** No `package.json`, no `node_modules`, no `tsconfig.json`, no install step, and full types in your editor.
 
@@ -30,10 +35,12 @@ The package versions are in the imports and the Node version is in the shebang, 
 ## Install
 
 ```sh
-curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
+curl -fsSL https://node-x.dev/install.sh | bash
 ```
 
 Linux, macOS and WSL. It puts one binary in `~/.local/bin`, then asks whether to set up your editor ([what that does](#editor-setup)). Windows builds are on the [releases page](https://github.com/glebbash/node-x/releases), or build it with `cargo install --git https://github.com/glebbash/node-x`.
+
+Or try it first in [node-x web](https://node-x.dev/web/), VS Code in your browser.
 
 ## Why not just _?
 
@@ -80,7 +87,3 @@ No, once you have several files that each need their own packages, a library you
 - [Why node-x exists](docs/problem.md): sending one script with one npm package, every wall you hit on the way, and the usual ways out
 - [Guide](docs/guide.md): commands, the editor side, picking a Node version, limitations and development
 - [Examples](examples): [hello](examples/hello.ts), a [kitchen sink](examples/kitchen-sink.mjs) of every import style, and a tiny [Hono server](examples/server.ts)
-
-## License
-
-[MIT](LICENSE)

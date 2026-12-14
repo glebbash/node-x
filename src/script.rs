@@ -14,6 +14,8 @@ pub struct Pin {
 pub struct Shebang {
     /// `--node=24` style version range.
     pub node: Option<String>,
+    /// `--web`: browser code, which runs in node-x web, not in Node.
+    pub web: bool,
     /// Anything else that looks like a flag goes to node as is.
     pub node_flags: Vec<String>,
 }
@@ -68,6 +70,8 @@ pub fn parse_flags(args: &[String]) -> (Shebang, usize) {
         } else if a == "--node" && i + 1 < args.len() {
             i += 1;
             out.node = Some(args[i].clone());
+        } else if a == "--web" {
+            out.web = true;
         } else {
             out.node_flags.push(a.clone());
         }
@@ -203,6 +207,9 @@ mod tests {
         assert_eq!(s.node.as_deref(), Some("24"));
         assert_eq!(s.node_flags, vec!["--max-old-space-size=100"]);
         assert_eq!(parse_shebang("console.log(1)"), Shebang::default());
+        let s = parse_shebang("#!/usr/bin/env -S node-x --web\ndocument.title = 'x'");
+        assert!(s.web);
+        assert!(s.node_flags.is_empty());
     }
 
     #[test]

@@ -245,12 +245,27 @@ fn hook_path() -> Result<PathBuf, String> {
     Ok(p)
 }
 
+const WEB_URL: &str = "https://node-x.dev/web/";
+
+/// Does the script's shebang say `--web`? Unreadable files are left to `prepare`.
+fn is_web(p: &Path) -> bool {
+    fs::read_to_string(p).is_ok_and(|s| script::parse_shebang(&s).web)
+}
+
 fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
     let (cli, used) = script::parse_flags(args);
     let Some(script_arg) = args.get(used) else {
         return Err("no script given (try node-x --help)".into());
     };
     let script_path = PathBuf::from(script_arg);
+    if cli.web || is_web(&script_path) {
+        // Browser code: nothing to run it in here. Exit 1, it didn't run.
+        eprintln!(
+            "node-x: {} is browser code (--web), Node can't run it. Open it in node-x web: {WEB_URL}",
+            script_path.display()
+        );
+        return Ok(ExitCode::from(1));
+    }
     let p = prepare(&script_path, &cli, false, true)?;
 
     let mut cmd = Command::new(&p.node.bin);
@@ -266,14 +281,16 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
         Some(deps) => cmd.env("NODE_X_DEPS", deps),
         None => cmd.env_remove("NODE_X_DEPS"),
     };
+    // node-x scripts the entry imports by path get their pins installed by
+    // the hook, with this binary, the first time they're imported.
+    cmd.env("NODE_X_DEPS_ROOT", paths::deps_dir("x").parent().unwrap());
+    if let Ok(me) = env::current_exe() {
+        cmd.env("NODE_X_BIN", me);
+    }
     if is_watch(&p.node_flags) {
         // Node reruns the script on save with this same environment, so the
-        // hook rescans the pins itself and installs new ones with this binary.
+        // hook rescans the pins itself and installs new ones.
         cmd.env("NODE_X_WATCH", "1");
-        cmd.env("NODE_X_DEPS_ROOT", paths::deps_dir("x").parent().unwrap());
-        if let Ok(me) = env::current_exe() {
-            cmd.env("NODE_X_BIN", me);
-        }
     }
     cmd.arg(&p.script);
     cmd.args(&args[used + 1..]);
@@ -310,7 +327,7 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
             "--force" | "-f" => force = true,
             "--no-types" => types = false,
             "--quiet" | "-q" => quiet = true,
-            // What a run does: install scripts run now (the watch hook uses it).
+            // What a run does: install scripts run now (the hook uses it).
             "--scripts" => run_scripts = true,
             "--node" if i + 1 < args.len() => {
                 i += 1;

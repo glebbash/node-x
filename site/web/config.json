@@ -1,0 +1,17 @@
+{
+  "vscodeWeb": "0.30.3",
+  "esbuildWasm": "0.28.2",
+  "vendor": {
+    "buffer": "6.0.3",
+    "base64-js": "1.5.1",
+    "ieee754": "1.2.1",
+    "events": "3.3.0",
+    "path-browserify": "1.0.1",
+    "semver": "7.8.6"
+  },
+  "openVsx": {
+    "GitHub.github-vscode-theme": "6.3.5"
+  },
+  "defaultTheme": "GitHub Dark Default",
+  "isomorphicGit": "1.44.14"
+}

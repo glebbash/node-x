@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # node-x installer.
 #
-#   curl -fsSL https://github.com/glebbash/node-x/releases/latest/download/install.sh | bash
+#   curl -fsSL https://node-x.dev/install.sh | bash
+#
+# node-x.dev serves this file straight from main (it isn't a release asset).
 #
 # Downloads the node-x binary for this machine into ~/.local/bin and checks its
 # sha256. Then it asks whether to set up VS Code (and Cursor, VSCodium,

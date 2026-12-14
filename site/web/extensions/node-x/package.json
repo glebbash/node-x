@@ -1,0 +1,112 @@
+{
+  "name": "node-x",
+  "displayName": "node-x web",
+  "description": "Runs single-file Node scripts with npm: imports in the browser: a scratch file system, a shell, installs from the npm registry and editor types.",
+  "publisher": "node-x-web",
+  "version": "0.0.1",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "browser": "./extension.js",
+  "activationEvents": [
+    "onFileSystem:scratch",
+    "onStartupFinished",
+    "onTerminalProfile:node-x.shell",
+    "onCommand:node-x.ensureShell",
+    "onCommand:node-x.newShell",
+    "onWebviewPanel:nodeXWeb"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "enabledApiProposals": [
+    "fileSearchProvider",
+    "textSearchProvider"
+  ],
+  "contributes": {
+    "typescriptServerPlugins": [
+      {
+        "name": "node-x-ts-plugin-web",
+        "enableForWorkspaceTypeScriptVersions": true
+      }
+    ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "node-x.shell",
+          "title": "node-x"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "node-x.newShell", "title": "New node-x Shell", "category": "Terminal" },
+      { "command": "node-x.focus", "title": "Focus node-x Shell", "category": "Terminal" },
+      { "command": "node-x.ensureShell", "title": "Open a shell if there's none", "category": "Terminal" },
+      { "command": "node-x.download", "title": "Download the files as a zip", "category": "node-x" },
+      { "command": "node-x.reset", "title": "Reset the files to the samples", "category": "node-x" },
+      { "command": "node-x.about", "title": "About node-x web", "category": "node-x" },
+      { "command": "node-x.run", "title": "Run", "category": "node-x", "icon": "$(play)" },
+      { "command": "node-x.runWeb", "title": "Run in a preview tab", "category": "node-x", "icon": "$(play)" },
+      { "command": "node-x.git.commit", "title": "Commit", "category": "Git", "icon": "$(check)" },
+      { "command": "node-x.git.refresh", "title": "Refresh", "category": "Git", "icon": "$(refresh)" },
+      { "command": "node-x.git.history", "title": "History", "category": "Git", "icon": "$(history)" },
+      { "command": "node-x.git.stage", "title": "Stage Changes", "category": "Git", "icon": "$(add)" },
+      { "command": "node-x.git.stageAll", "title": "Stage All Changes", "category": "Git", "icon": "$(add)" },
+      { "command": "node-x.git.unstage", "title": "Unstage Changes", "category": "Git", "icon": "$(remove)" },
+      { "command": "node-x.git.unstageAll", "title": "Unstage All Changes", "category": "Git", "icon": "$(remove)" },
+      { "command": "node-x.git.discard", "title": "Discard Changes", "category": "Git", "icon": "$(discard)" },
+      { "command": "node-x.git.discardAll", "title": "Discard All Changes", "category": "Git", "icon": "$(discard)" },
+      { "command": "node-x.git.openChange", "title": "Open Change", "category": "Git" }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "node-x.run", "when": "resourceScheme == scratch && node-x.runnable && !node-x.web", "group": "navigation" },
+        { "command": "node-x.runWeb", "when": "resourceScheme == scratch && node-x.web", "group": "navigation" }
+      ],
+      "commandPalette": [
+        { "command": "node-x.run", "when": "node-x.runnable && !node-x.web" },
+        { "command": "node-x.runWeb", "when": "node-x.web" },
+        { "command": "node-x.ensureShell", "when": "false" },
+        { "command": "node-x.git.stage", "when": "false" },
+        { "command": "node-x.git.unstage", "when": "false" },
+        { "command": "node-x.git.discard", "when": "false" },
+        { "command": "node-x.git.openChange", "when": "false" }
+      ],
+      "scm/title": [
+        { "command": "node-x.git.commit", "group": "navigation@1", "when": "scmProvider == node-x-git" },
+        { "command": "node-x.git.history", "group": "navigation@2", "when": "scmProvider == node-x-git" },
+        { "command": "node-x.git.refresh", "group": "navigation@3", "when": "scmProvider == node-x-git" }
+      ],
+      "scm/resourceGroup/context": [
+        { "command": "node-x.git.unstageAll", "group": "inline", "when": "scmProvider == node-x-git && scmResourceGroup == staged" },
+        { "command": "node-x.git.discardAll", "group": "inline@1", "when": "scmProvider == node-x-git && scmResourceGroup == changes" },
+        { "command": "node-x.git.stageAll", "group": "inline@2", "when": "scmProvider == node-x-git && scmResourceGroup == changes" }
+      ],
+      "scm/resourceState/context": [
+        { "command": "node-x.git.unstage", "group": "inline", "when": "scmProvider == node-x-git && scmResourceGroup == staged" },
+        { "command": "node-x.git.discard", "group": "inline@1", "when": "scmProvider == node-x-git && scmResourceGroup == changes" },
+        { "command": "node-x.git.stage", "group": "inline@2", "when": "scmProvider == node-x-git && scmResourceGroup == changes" }
+      ]
+    },
+    "configurationDefaults": {
+      "terminal.integrated.defaultProfile.linux": "node-x",
+      "terminal.integrated.defaultProfile.osx": "node-x",
+      "terminal.integrated.defaultProfile.windows": "node-x"
+    },
+    "keybindings": [
+      { "key": "ctrl+`", "mac": "ctrl+`", "command": "workbench.action.closePanel", "when": "terminalFocus" },
+      { "key": "ctrl+`", "mac": "ctrl+`", "command": "node-x.newShell", "when": "!terminalFocus && terminalCount == 0" },
+      { "key": "ctrl+`", "mac": "ctrl+`", "command": "node-x.focus", "when": "!terminalFocus && terminalCount > 0" }
+    ],
+    "resourceLabelFormatters": [
+      {
+        "scheme": "scratch",
+        "formatting": { "label": "${path}", "separator": "/" }
+      }
+    ]
+  }
+}
