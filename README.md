@@ -1,4 +1,4 @@
-# <img src="site/public/favicon.svg" alt="" height="36" align="top"> node-x
+<h1 align="center"><img src="site/public/favicon.svg" alt="" height="48" align="absmiddle"> node-x</h1>
 
 **npm packages and proper TypeScript in a single Node script.** No `package.json`, no `node_modules`, no `tsconfig.json`, no install step, and full types in your editor.
 
