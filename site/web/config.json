@@ -9,5 +9,8 @@
     "path-browserify": "1.0.1",
     "semver": "7.8.6"
   },
-  "defaultTheme": "Dark Modern"
+  "openVsx": {
+    "GitHub.github-vscode-theme": "6.3.5"
+  },
+  "defaultTheme": "GitHub Dark Default"
 }

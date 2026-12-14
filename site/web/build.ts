@@ -8,7 +8,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(ROOT, '..', '.cache');
-type Config = { vscodeWeb: string; esbuildWasm: string; defaultTheme: string; vendor: Record<string, string> };
+type Config = {
+  vscodeWeb: string;
+  esbuildWasm: string;
+  defaultTheme: string;
+  vendor: Record<string, string>;
+  openVsx: Record<string, string>;
+};
 const CFG: Config = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 
 /** The part of esbuild's API used here (it's loaded from the unpacked tarball, so there are no types for it). */
@@ -37,6 +43,25 @@ async function npmPackage(name: string, version: string) {
   execFileSync('tar', ['xzf', tgz, '-C', dir, '--strip-components=1'], { stdio: 'inherit' });
   fs.writeFileSync(stamp, version);
   return dir;
+}
+
+/** Downloads a pinned extension from Open VSX once, unpacks its extension/ folder into `target`, returns its manifest. */
+async function openVsxExtension(id: string, version: string, target: string) {
+  const [publisher, name] = id.split('.');
+  const vsix = path.join(CACHE, 'vsix', `${id}-${version}.vsix`);
+  if (!fs.existsSync(vsix)) {
+    const url = `https://open-vsx.org/api/${publisher}/${name}/${version}/file/${id}-${version}.vsix`;
+    console.log('downloading', url);
+    fs.mkdirSync(path.dirname(vsix), { recursive: true });
+    fs.writeFileSync(vsix, Buffer.from(await (await get(url)).arrayBuffer()));
+  }
+  const tmp = path.join(CACHE, 'unzip', id);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  execFileSync('unzip', ['-q', vsix, 'extension/*', '-d', tmp], { stdio: 'inherit' });
+  fs.rmSync(target, { recursive: true, force: true });
+  fs.cpSync(path.join(tmp, 'extension'), target, { recursive: true });
+  return JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
 }
 
 /** node-x's script rules (src/script.rs) as wasm. Rebuilt when Rust can target wasm, else the committed copy is used. */
@@ -132,6 +157,18 @@ export async function buildWeb(out: string) {
     .filter(Boolean);
   fs.writeFileSync(path.join(ext, 'THIRD-PARTY-NOTICES.txt'), notices.join('\n---\n\n'));
   const extensions = ['node-x'];
+
+  // Extensions from Open VSX, at the versions pinned in config.json (the GitHub theme, like the LO playground).
+  const themes: string[] = [];
+  for (const [id, version] of Object.entries(CFG.openVsx)) {
+    const dir = id.toLowerCase();
+    const manifest = await openVsxExtension(id, version, path.join(out, 'extensions', dir));
+    themes.push(...(manifest.contributes?.themes ?? []).map((t: { label: string }) => t.label));
+    extensions.push(dir);
+  }
+  if (CFG.defaultTheme !== 'Dark Modern' && !themes.includes(CFG.defaultTheme)) {
+    throw new Error(`defaultTheme "${CFG.defaultTheme}" isn't in any extension, these are: ${themes.join(', ')}`);
+  }
 
   // VS Code asks for package.nls.json of every extension, avoid the 404s.
   for (const name of extensions) {

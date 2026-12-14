@@ -11,8 +11,8 @@ node-x check build.ts  # typechecks the build scripts
 ```
 
 The build is a node-x script, so there's no `package.json` here: node-x picks the Node from its shebang. It needs
-network access to registry.npmjs.org (it downloads the VS Code web client, esbuild-wasm and a few small packages into
-`site/.cache`).
+network access to registry.npmjs.org and open-vsx.org (it downloads the VS Code web client, esbuild-wasm, a few small
+packages and the GitHub theme into `site/.cache`), and `unzip` on `PATH`.
 
 ## Deploying on Cloudflare Pages
 
@@ -57,7 +57,8 @@ The shebang and flag parsing, the pin scan, the pin errors and the deps hash com
 committed `web/extensions/node-x/core/script.wasm`, which is what happens on Cloudflare. Rebuild and commit it after
 changing `src/script.rs`.
 
-Versions of the downloaded parts are in `web/config.json`.
+Versions of the downloaded parts are in `web/config.json`. `openVsx` pins extensions from Open VSX (the GitHub theme,
+like the LO playground), and `defaultTheme` has to be one of their themes or a built-in one.
 
 ### Default profile
 
