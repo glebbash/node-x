@@ -1,0 +1,74 @@
+{
+  "name": "node-x",
+  "displayName": "node-x playground",
+  "description": "Runs single-file Node scripts with npm: imports in the browser: a scratch file system, a shell, installs from the npm registry and editor types.",
+  "publisher": "node-x-playground",
+  "version": "0.0.1",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "browser": "./extension.js",
+  "activationEvents": [
+    "onFileSystem:scratch",
+    "onStartupFinished",
+    "onTerminalProfile:node-x.shell",
+    "onCommand:node-x.ensureShell",
+    "onCommand:node-x.newShell"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "enabledApiProposals": [
+    "fileSearchProvider",
+    "textSearchProvider"
+  ],
+  "contributes": {
+    "typescriptServerPlugins": [
+      {
+        "name": "node-x-ts-plugin-web",
+        "enableForWorkspaceTypeScriptVersions": true
+      }
+    ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "node-x.shell",
+          "title": "node-x"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "node-x.newShell", "title": "New node-x Shell", "category": "Terminal" },
+      { "command": "node-x.focus", "title": "Focus node-x Shell", "category": "Terminal" },
+      { "command": "node-x.ensureShell", "title": "Open a shell if there's none", "category": "Terminal" },
+      { "command": "node-x.download", "title": "Download the playground as a zip", "category": "node-x" },
+      { "command": "node-x.reset", "title": "Reset the playground to the samples", "category": "node-x" },
+      { "command": "node-x.about", "title": "About the node-x playground", "category": "node-x" }
+    ],
+    "configurationDefaults": {
+      "terminal.integrated.defaultProfile.linux": "node-x",
+      "terminal.integrated.defaultProfile.osx": "node-x",
+      "terminal.integrated.defaultProfile.windows": "node-x"
+    },
+    "keybindings": [
+      { "key": "ctrl+`", "mac": "ctrl+`", "command": "workbench.action.closePanel", "when": "terminalFocus" },
+      { "key": "ctrl+`", "mac": "ctrl+`", "command": "node-x.newShell", "when": "!terminalFocus && terminalCount == 0" },
+      { "key": "ctrl+`", "mac": "ctrl+`", "command": "node-x.focus", "when": "!terminalFocus && terminalCount > 0" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "node-x.ensureShell", "when": "false" }
+      ]
+    },
+    "resourceLabelFormatters": [
+      {
+        "scheme": "scratch",
+        "formatting": { "label": "${path}", "separator": "/" }
+      }
+    ]
+  }
+}

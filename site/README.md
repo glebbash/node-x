@@ -1,0 +1,52 @@
+# node-x.dev
+
+The static site behind node-x.dev: the landing page, `/install.sh` (copied from the repo root at build time) and the
+browser playground at `/play/`.
+
+```sh
+cd site
+node build.js          # builds into site/dist
+node build.js serve    # builds, then serves dist on http://localhost:8080 with the _headers applied
+```
+
+The build needs Node 22 or newer and network access to registry.npmjs.org (it downloads the VS Code web client,
+esbuild-wasm and a few small packages into `site/.cache`).
+
+## Deploying on Cloudflare Pages
+
+1. In the Cloudflare dashboard, go to Workers & Pages, then Create, then Pages, and connect the GitHub repo.
+2. Build settings:
+   - Production branch: `main`
+   - Root directory: `site`
+   - Build command: `node build.js`
+   - Build output directory: `dist`
+   - Environment variable: `NODE_VERSION` = `22`
+3. After the first deploy, open the project's Custom domains tab and add `node-x.dev` (and `www.node-x.dev` if you
+   want it). With the domain's DNS on Cloudflare, it adds the records itself.
+4. Check that `curl -fsSL https://node-x.dev/install.sh | head` prints the script, and that `/play/` loads.
+
+`public/_headers` serves `install.sh` as plain text and sends the cross-origin isolation headers the playground needs
+(the TypeScript server in the browser uses SharedArrayBuffer). The biggest file is about 18 MB, under the 25 MiB
+per-file limit.
+
+## The playground
+
+VS Code in the browser (the github1s build of Code - OSS) with one extension of ours, in `play/extensions/node-x`:
+
+- a file system saved in IndexedDB, with a few sample scripts;
+- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node`, `node-x`, `./script.ts`, `web file.ts`, ...);
+- `npm:` imports installed from the npm registry and cached in the browser, then bundled with esbuild-wasm;
+- scripts run in a worker with a subset of Node's APIs: `process`, `console`, `fs` (sync and promises, on the
+  playground's files), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`;
+- `web file.ts` runs a script in a preview tab with a DOM and a canvas;
+- a TypeScript server plugin that gives `npm:` imports and Node their types.
+
+What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.
+
+The shebang and flag parsing, the pin scan, the pin errors and the deps hash come from the CLI's own Rust code
+(`src/script.rs`), built to a small wasm module from `play/core`. `build.js` rebuilds it when the
+`wasm32-unknown-unknown` Rust target is installed (`rustup target add wasm32-unknown-unknown`) and otherwise uses the
+committed `play/extensions/node-x/core/script.wasm`, which is what happens on Cloudflare. Rebuild and commit it after
+changing `src/script.rs`.
+
+Versions of the downloaded parts are in `play/config.json`.

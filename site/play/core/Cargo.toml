@@ -1,0 +1,24 @@
+[package]
+name = "node-x-play-core"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "node-x's script parsing (src/script.rs) as a small wasm module for the browser playground"
+
+# Not part of the node-x build: built for wasm32-unknown-unknown by site/play/build.js.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[dependencies]
+sha2 = "0.10"
+semver = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
