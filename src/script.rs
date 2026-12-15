@@ -186,8 +186,8 @@ pub fn pins_hash(pins: &[Pin]) -> String {
         h.update(l.as_bytes());
         h.update(b"\n");
     }
-    let digest = h.finalize();
-    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+    // Not paths::hex: node-x web builds this file on its own.
+    h.finalize()[..8].iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

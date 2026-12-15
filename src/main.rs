@@ -229,18 +229,12 @@ fn file_url(p: &Path) -> String {
 }
 
 fn hook_path() -> Result<PathBuf, String> {
-    let digest: String = Sha256::digest(HOOK.as_bytes())
-        .iter()
-        .take(6)
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let dir = paths::cache_root().join("runtime");
-    let p = dir.join(format!("hook-{digest}.mjs"));
+    let digest = paths::hex(&Sha256::digest(HOOK.as_bytes())[..6]);
+    let p = paths::cache_root()
+        .join("runtime")
+        .join(format!("hook-{digest}.mjs"));
     if !p.is_file() {
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let tmp = dir.join(format!(".hook-{}.tmp", std::process::id()));
-        fs::write(&tmp, HOOK).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+        paths::write_atomic(&p, HOOK)?;
     }
     Ok(p)
 }

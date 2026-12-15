@@ -405,11 +405,7 @@ pub fn node_key(range: Option<&str>) -> String {
     let mut h = Sha256::new();
     h.update(b"node-x-node-v1\n");
     h.update(range.unwrap_or("").as_bytes());
-    h.finalize()
-        .iter()
-        .take(8)
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    paths::hex(&h.finalize()[..8])
 }
 
 /// @types/node for this Node's major, shared by every script on it, in
@@ -435,10 +431,9 @@ pub fn ensure_node_types(
         )?;
     }
     let pointer = root.join(format!("for-{}", node_key(range)));
-    if fs::read_to_string(&pointer).ok().as_deref() != Some(&format!("{major}\n")) {
-        let tmp = root.join(format!(".tmp-for-{}", std::process::id()));
-        fs::write(&tmp, format!("{major}\n")).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &pointer).map_err(|e| e.to_string())?;
+    let text = format!("{major}\n");
+    if fs::read_to_string(&pointer).ok() != Some(text.clone()) {
+        paths::write_atomic(&pointer, text)?;
     }
     Ok(dir)
 }

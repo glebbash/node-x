@@ -178,30 +178,22 @@ fn fetch_npm(name: &str) -> Fetched {
 }
 
 fn save(name: &str, v: &Versions) -> Result<(), String> {
-    let file = cache_file(name);
-    let dir = file.parent().unwrap();
-    fs::create_dir_all(dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
-    let fetched = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
     let json = serde_json::json!({
         "name": name,
-        "fetched": fetched,
+        "fetched": now_ms(),
         "missing": v.missing,
         "versions": v.versions,
         "tags": v.tags,
     });
-    let tmp = dir.join(format!(
-        ".{}.{}.tmp",
-        name.replace('/', "+"),
-        std::process::id()
-    ));
-    fs::write(&tmp, json.to_string()).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &file).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("writing {}: {e}", file.display())
-    })
+    paths::write_atomic(&cache_file(name), json.to_string())
+}
+
+/// Milliseconds since the epoch.
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// The copy `fetch` left in the cache, with when it was fetched (ms since

@@ -285,19 +285,14 @@ fn tsconfig(
 
 /// `<cache>/check/<id>/tsconfig.json`, written only if it changed.
 fn write_tsconfig(script: &Path, config: &serde_json::Value) -> Result<PathBuf, String> {
-    let id: String = Sha256::digest(script.to_string_lossy().as_bytes())
-        .iter()
-        .take(8)
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let dir = paths::cache_root().join("check").join(id);
-    let file = dir.join("tsconfig.json");
+    let id = paths::hex(&Sha256::digest(script.to_string_lossy().as_bytes())[..8]);
+    let file = paths::cache_root()
+        .join("check")
+        .join(id)
+        .join("tsconfig.json");
     let text = serde_json::to_string_pretty(config).unwrap() + "\n";
     if fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
-        fs::create_dir_all(&dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
-        let tmp = dir.join(format!(".tsconfig.{}.tmp", std::process::id()));
-        fs::write(&tmp, &text).map_err(|e| format!("writing {}: {e}", tmp.display()))?;
-        fs::rename(&tmp, &file).map_err(|e| format!("writing {}: {e}", file.display()))?;
+        paths::write_atomic(&file, text)?;
     }
     Ok(file)
 }
