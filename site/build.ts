@@ -13,17 +13,11 @@ const ROOT = path.dirname(url.fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(ROOT, "..");
 const DIST = path.join(ROOT, "dist");
 
-main();
-
-async function main() {
-  const [command, ...rest] = process.argv.slice(2);
-  if (command === "serve") {
-    await build();
-    serve(Number(rest[0] ?? 8080));
-    watch();
-  } else {
-    await build();
-  }
+const [command, port] = process.argv.slice(2);
+await build();
+if (command === "serve") {
+  serve(Number(port ?? 8080));
+  watch();
 }
 
 async function build() {
