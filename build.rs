@@ -1,4 +1,4 @@
-// `cargo wasm` (an alias in .cargo/config.toml) builds src/script.rs to wasm for node-x web
+// `cargo web-cli` (an alias in .cargo/config.toml) builds src/script.rs to wasm for node-x web
 // (site/web/core) and puts it at site/web/extensions/node-x/core/script.wasm, which is committed
 // and used by the site build. Any other build, `cargo install` included, does nothing here.
 // Needs `rustup target add wasm32-unknown-unknown`.
@@ -9,8 +9,8 @@ use std::process::Command;
 const TARGET: &str = "wasm32-unknown-unknown";
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=NODE_X_WASM");
-    if std::env::var_os("NODE_X_WASM").is_none() {
+    println!("cargo:rerun-if-env-changed=NODE_X_WEB_CLI");
+    if std::env::var_os("NODE_X_WEB_CLI").is_none() {
         return;
     }
     let crate_dir = Path::new("site/web/core");

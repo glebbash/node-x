@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 description = "node-x's script parsing (src/script.rs) as a small wasm module for node-x web"
 
-# Its own workspace: built for wasm32-unknown-unknown by `cargo wasm` (see build.rs at the repo root).
+# Its own workspace: built for wasm32-unknown-unknown by `cargo web-cli` (see build.rs at the repo root).
 [workspace]
 
 [lib]
