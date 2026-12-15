@@ -23,25 +23,24 @@ const HELP: &str = "\
 node-x: run single-file Node scripts with pinned npm imports
 
 usage:
-  node-x [--node=<range>] [node flags] <script.js|ts> [args...]
-  node-x check [<file|dir>...]                      typecheck scripts with the latest TypeScript (a folder: every file with a node-x shebang)
-  node-x --watch <script>                           rerun on save (new npm: imports get installed)
-  node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
-                                                    (install scripts wait for the first run)
-  node-x node install <range>                       download an official Node build ahead of time
-  node-x node list                                  show the Node installs node-x can see
-  node-x versions [--all] <package>                 list a package's versions, latest first
-  node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
-  node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
-  node-x clean                                      delete installed deps and TypeScript
+  node-x [--node=<range>] [node flags] <script> [args...]
+  node-x --watch <script>                           rerun on save, installing new npm: imports
+  node-x check [<file|dir>...]                      typecheck scripts with the newest TypeScript
+  node-x cache [--force] [--no-types] <script>...   install a script's packages ahead of time
+  node-x node install <range>                       download a Node ahead of time
+  node-x node list                                  the Node installs node-x can see
+  node-x versions [--all] <package>                 a package's versions, latest first
+  node-x setup vscode [--remove] [--dry-run]        turn the editor setup on or off
+  node-x tsdk                                       print the folder typescript.tsdk points at
+  node-x clean                                      delete installed packages and TypeScript
   node-x --version
 
 in a script:
   #!/usr/bin/env -S node-x --node=24
-  import chalk from \"npm:chalk@5.4.1\"
+  import chalk from 'npm:chalk@6.0.1'
 
 env:
-  NODE_X_CACHE_DIR       where deps and downloaded Node builds go
+  NODE_X_CACHE_DIR       where packages and downloaded Node builds go
   NODE_X_NODE_MIRROR     Node download mirror (default https://nodejs.org/dist)
 ";
 
@@ -305,6 +304,19 @@ fn exec(mut cmd: Command, bin: &Path) -> Result<ExitCode, String> {
     ))
 }
 
+/// The range of `--node=<range>` or `--node <range>` at `args[*i]`, moving
+/// `i` onto its last part.
+fn node_flag(args: &[String], i: &mut usize) -> Result<String, String> {
+    if let Some(v) = args[*i].strip_prefix("--node=") {
+        return Ok(v.to_string());
+    }
+    *i += 1;
+    match args.get(*i) {
+        Some(v) if args[*i - 1] == "--node" => Ok(v.clone()),
+        _ => Err(format!("{} needs a range, like --node=24", args[*i - 1])),
+    }
+}
+
 fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
     let mut force = false;
     let mut types = true;
@@ -320,11 +332,7 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
             "--quiet" | "-q" => quiet = true,
             // What a run does: install scripts run now (the hook uses it).
             "--scripts" => run_scripts = true,
-            "--node" if i + 1 < args.len() => {
-                i += 1;
-                cli.node = Some(args[i].clone());
-            }
-            a if a.starts_with("--node=") => cli.node = Some(a[7..].to_string()),
+            a if a.starts_with("--node") => cli.node = Some(node_flag(args, &mut i)?),
             a if a.starts_with('-') => return Err(format!("unknown flag {a} for cache")),
             a => scripts.push(PathBuf::from(a)),
         }
@@ -363,11 +371,7 @@ fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--node" if i + 1 < args.len() => {
-                i += 1;
-                range = Some(args[i].clone());
-            }
-            a if a.starts_with("--node=") => range = Some(a[7..].to_string()),
+            a if a.starts_with("--node") => range = Some(node_flag(args, &mut i)?),
             a if a.starts_with('-') => return Err(format!("unknown flag {a} for prefetch")),
             a => {
                 let (name, spec, _) = script::parse_specifier(a)?;
@@ -398,12 +402,9 @@ fn cmd_node(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("list") => {
-            if let Some(n) = node::path_node() {
-                println!("{:<10} {:<8} {}", n.version, n.source, n.bin.display());
-            }
             let mut all = node::scan_installs();
             all.sort_by(|a, b| b.version.cmp(&a.version));
-            for n in all {
+            for n in node::path_node().into_iter().chain(all) {
                 println!("{:<10} {:<8} {}", n.version, n.source, n.bin.display());
             }
             Ok(ExitCode::SUCCESS)
