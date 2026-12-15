@@ -35,9 +35,9 @@
         <h1>npm imports & TypeScript in a single Node.js script</h1>
         <p class="lead">
           Start with a plain <code>#!/usr/bin/env node</code> script. When it
-          needs a package, add <code>-x</code> to the shebang and just import it
-          (eg. <code>npm:chalk@6.0.1</code>). Rename it to <code>.ts</code> and
-          the types just work.
+          needs a package, add <code>-x</code> to the shebang and import it as
+          <code>npm:chalk@6.0.1</code>. Rename it to <code>.ts</code> and the
+          types just work.
         </p>
         <p class="lead">
           No <code>package.json</code>, no <code>node_modules</code>, no
@@ -156,23 +156,19 @@ Hello, <span class="g">world</span>!</pre>
             for VS Code and friends. Type <code>'npm:chalk@</code> and it lists
             the versions.
           </li>
-          <li>
-            <strong>Costs nothing to keep around.</strong> One 2 MB binary that
-            sits there until a script asks for it.
-          </li>
         </ul>
       </section>
 
       <section class="play-teaser">
         <h2>Try it without installing</h2>
         <p>
-          <a href="/web/">node-x web</a> is VS Code in your browser with node-x
-          scripts that run right there: <code>npm:</code> imports come straight
-          from the npm registry, and Node's basics like <code>process</code>,
-          <code>fs</code> and <code>path</code> work on files saved in your
-          browser. Good for poking at a JSON dump, trying a package, or drawing
-          something on a canvas. Things that need a real OS, like servers, child
-          processes or native addons, still need the real node/node-x.
+          <a href="/web/">node-x web</a> is VS Code in your browser, and node-x
+          scripts run right there: <code>npm:</code> imports come from the npm
+          registry, and <code>process</code>, <code>fs</code> and
+          <code>path</code> work on files saved in your browser. Good for
+          poking at a JSON dump, trying a package, or drawing on a canvas.
+          Servers, child processes and native addons still need the real
+          node-x.
         </p>
         <p><a class="button" href="/web/">Open node-x web</a></p>
       </section>
