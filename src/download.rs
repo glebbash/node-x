@@ -125,11 +125,7 @@ pub fn install(want: Want, why: Option<&str>) -> Result<NodeInstall, String> {
         })
         .ok_or_else(|| format!("{name} is not in SHASUMS256.txt"))?;
     let data = get(&format!("{base}/v{version}/{name}"))?;
-    let got: String = Sha256::digest(&data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    if got != want {
+    if paths::hex(&Sha256::digest(&data)) != want {
         return Err(format!("checksum mismatch for {name}"));
     }
 

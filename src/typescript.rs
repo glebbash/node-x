@@ -9,12 +9,11 @@ use crate::versions;
 use semver::Version;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// How long a looked-up version list counts as fresh.
 const FRESH_MS: u64 = 24 * 60 * 60 * 1000;
 
-const READY: &str = ".node-x-ok";
+use install::READY;
 
 pub struct Ts {
     pub version: Version,
@@ -46,13 +45,6 @@ fn installed() -> Vec<Version> {
     out
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
 fn newest(list: &[String]) -> Option<Version> {
     list.iter()
         .filter_map(|s| parse_version(s))
@@ -65,7 +57,7 @@ fn newest(list: &[String]) -> Option<Version> {
 fn pick() -> Result<Version, String> {
     let cached = versions::cached("typescript");
     if let Some((v, at)) = &cached {
-        if now_ms().saturating_sub(*at) < FRESH_MS {
+        if versions::now_ms().saturating_sub(*at) < FRESH_MS {
             if let Some(b) = newest(&v.versions) {
                 return Ok(b);
             }
@@ -93,13 +85,11 @@ pub fn ensure(node: &NodeInstall) -> Result<Ts, String> {
     let dir = root().join(version.to_string());
     if !dir.join(READY).is_file() {
         eprintln!("node-x: installing TypeScript {version}");
-        let spec = version.to_string();
         install::install_into(
             &dir,
             "node-x-typescript",
-            &[("typescript".to_string(), spec.clone())],
+            &[("typescript".to_string(), version.to_string())],
             node,
-            &[format!("typescript@{spec}")],
         )?;
     }
     Ok(Ts {

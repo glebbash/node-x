@@ -58,7 +58,7 @@ function serve(port: number) {
     ".ico": "image/x-icon",
     ".ttf": "font/ttf",
     ".woff": "font/woff",
-    ".woff2": "font/woff",
+    ".woff2": "font/woff2",
     ".sh": "text/plain; charset=utf-8",
   };
   http
@@ -141,19 +141,18 @@ function parseHeaders(file: string): Rule[] {
  * fs.watch on Linux misses changes.
  */
 function watch() {
-  // not all of site/: the build writes to dist/, .cache/ and web/core/target/
+  // not all of site/: the build writes to dist/ and .cache/
   const sources = [
     "src/**",
     "public/**",
-    "web/{src,extensions,core/src}/**",
+    "web/{src,extensions}/**",
     "build.ts",
     "web/{build.ts,config.json}",
-    "../{install.sh,src/script.rs}",
+    "../install.sh",
   ];
   const snapshot = () =>
     fs
-      // the build writes script.wasm itself
-      .globSync(sources, { cwd: ROOT, exclude: ["**/script.wasm"] })
+      .globSync(sources, { cwd: ROOT })
       .map((file) => {
         const stat = fs.statSync(path.join(ROOT, file), {
           throwIfNoEntry: false,

@@ -1,0 +1,3 @@
+[alias]
+# Rebuilds site/web/extensions/node-x/core/script.wasm from src/script.rs, see build.rs.
+web-cli = ["build", "--config", "env.NODE_X_WEB_CLI='1'"]

@@ -40,24 +40,23 @@ per-file limit.
 
 VS Code in the browser (the github1s build of Code - OSS) with one extension of ours, in `web/extensions/node-x`:
 
-- a file system saved in IndexedDB, with a few sample scripts;
-- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node-x`, `./script.ts`, `web file.ts`, ...), and a Run button on top of any file with a node-x shebang;
-- `npm:` imports installed from the npm registry and cached in the browser, then bundled with esbuild-wasm;
+- a file system saved in IndexedDB, with a few sample scripts
+- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node-x`, `./script.ts`, `web file.ts`, ...), and a Run button on top of any file with a node-x shebang
+- `npm:` imports installed from the npm registry and cached in the browser, then bundled with esbuild-wasm
 - scripts run in a worker with a subset of Node's APIs: `process`, `console`, `fs` (sync and promises, on the
-  files saved in the browser), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`;
+  files saved in the browser), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`
 - browser code (a `#!/usr/bin/env -S node-x --web` shebang, or `web file.ts`) runs in a preview tab left of the editor,
-  like a process in the terminal that started it: its console goes there, Ctrl+C closes the tab, closing the tab ends it;
-- a TypeScript server plugin that gives `npm:` imports and Node their types.
+  like a process in the terminal that started it: its console goes there, Ctrl+C closes the tab, closing the tab ends it
+- a TypeScript server plugin that gives `npm:` imports and Node their types
 - local git from the LO playground on isomorphic-git: the Source Control view (stage, diff, commit, history) and a
-  `git` shell command (`status`, `add`, `restore`, `reset`, `commit`, `log`), on a repository kept with the files.
+  `git` shell command (`status`, `add`, `restore`, `reset`, `commit`, `log`), on a repository kept with the files
 
 What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.
 
 The shebang and flag parsing, the pin scan, the pin errors and the deps hash come from the CLI's own Rust code
-(`src/script.rs`), built to a small wasm module from `web/core`. `build.ts` rebuilds it when the
-`wasm32-unknown-unknown` Rust target is installed (`rustup target add wasm32-unknown-unknown`) and otherwise uses the
-committed `web/extensions/node-x/core/script.wasm`, which is what happens on Cloudflare. Rebuild and commit it after
-changing `src/script.rs`.
+(`src/script.rs`), built to a small wasm module from `web/core`. The site uses the committed
+`web/extensions/node-x/core/script.wasm`. After changing `src/script.rs`, run `cargo web-cli` from the repo root (it
+needs `rustup target add wasm32-unknown-unknown`) and commit the new file.
 
 Versions of the downloaded parts are in `web/config.json`. `openVsx` pins extensions from Open VSX (the GitHub theme,
 like the LO playground), and `defaultTheme` has to be one of their themes or a built-in one.

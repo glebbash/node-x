@@ -1,7 +1,8 @@
 //! `node-x setup vscode`: writes the tsserver wrapper folder and points the
 //! user-level `typescript.tsdk` setting of VS Code (and friends) at it.
 
-use crate::{jsonc, paths};
+use crate::jsonc;
+use crate::paths::{self, write_atomic};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,27 +52,16 @@ const EDITORS: &[(&str, &str, &[&str], &str)] = &[
         ".windsurf-server",
     ),
 ];
+
 fn user_dir(folder: &str) -> PathBuf {
-    let home = paths::home();
-    if cfg!(windows) {
-        env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join("AppData").join("Roaming"))
-            .join(folder)
-            .join("User")
+    let base = if cfg!(windows) {
+        paths::env_or_home("APPDATA", &["AppData", "Roaming"])
     } else if cfg!(target_os = "macos") {
-        home.join("Library")
-            .join("Application Support")
-            .join(folder)
-            .join("User")
+        paths::home().join("Library").join("Application Support")
     } else {
-        env::var_os("XDG_CONFIG_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".config"))
-            .join(folder)
-            .join("User")
-    }
+        paths::env_or_home("XDG_CONFIG_HOME", &[".config"])
+    };
+    base.join(folder).join("User")
 }
 
 /// Settings folders to update: each editor's user settings, plus the machine
@@ -170,12 +160,6 @@ fn ts_version_of(tsserver: &Path) -> Option<String> {
     v["version"].as_str().map(String::from)
 }
 
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    let tmp = path.with_extension(format!("node-x-tmp-{}", std::process::id()));
-    fs::write(&tmp, text).map_err(|e| format!("writing {}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| format!("replacing {}: {e}", path.display()))
-}
-
 /// Writes `<data>/tsdk` and returns the path for `typescript.tsdk` (its lib folder).
 pub fn write_tsdk(dry_run: bool) -> Result<PathBuf, String> {
     let root = paths::data_root().join("tsdk");
@@ -189,8 +173,6 @@ pub fn write_tsdk(dry_run: bool) -> Result<PathBuf, String> {
         .find_map(|p| ts_version_of(p))
         .unwrap_or_else(|| FALLBACK_TS_VERSION.to_string());
     let plugin_dir = root.join("node_modules").join("node-x-ts-plugin");
-    fs::create_dir_all(&lib).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&plugin_dir).map_err(|e| e.to_string())?;
     // VS Code reads the TypeScript version from <tsdk>/../package.json.
     let pkg = serde_json::json!({
         "name": "typescript",
@@ -291,7 +273,6 @@ pub fn setup(args: &[String]) -> Result<(), String> {
             fs::copy(&file, &backup).map_err(|e| format!("backing up {}: {e}", file.display()))?;
             eprintln!("{label}: backed up settings to {}", backup.display());
         }
-        fs::create_dir_all(&dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
         write_atomic(&file, &new_text)?;
         if remove {
             eprintln!("{label}: removed {KEY} from {}", file.display());

@@ -16,6 +16,20 @@ use std::process::{Command, ExitCode};
 
 const EXTS: &[&str] = &["ts", "mts", "cts", "js", "mjs", "cjs"];
 
+fn has_script_ext(p: &Path) -> bool {
+    p.extension()
+        .and_then(|x| x.to_str())
+        .is_some_and(|x| EXTS.contains(&x))
+}
+
+/// `fs::canonicalize`, without the `\\?\` prefix it adds on Windows.
+fn canonical(p: &Path) -> Option<PathBuf> {
+    let p = fs::canonicalize(p).ok()?;
+    Some(PathBuf::from(
+        p.to_string_lossy().trim_start_matches(r"\\?\"),
+    ))
+}
+
 fn has_node_x_shebang(p: &Path) -> bool {
     let Ok(mut f) = fs::File::open(p) else {
         return false;
@@ -67,15 +81,11 @@ fn imported_scripts(script: &Path) -> Vec<PathBuf> {
         };
         let dir = f.parent().unwrap_or(Path::new("."));
         for lit in relative_literals(&text) {
-            let p = dir.join(lit);
-            let Ok(p) = fs::canonicalize(&p) else {
+            let Some(p) = canonical(&dir.join(lit)) else {
                 continue;
             };
-            let p = PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"));
             let local = p.is_file()
-                && p.extension()
-                    .and_then(|x| x.to_str())
-                    .is_some_and(|x| EXTS.contains(&x))
+                && has_script_ext(&p)
                 && !p.components().any(|c| c.as_os_str() == "node_modules");
             if !local || !seen.insert(p.clone()) {
                 continue;
@@ -105,21 +115,9 @@ fn scan(dir: &Path, out: &mut Vec<PathBuf>) {
                 continue;
             }
             scan(&p, out);
-        } else if kind.is_file()
-            && p.extension()
-                .and_then(|x| x.to_str())
-                .is_some_and(|x| EXTS.contains(&x))
-            && has_node_x_shebang(&p)
-        {
+        } else if kind.is_file() && has_script_ext(&p) && has_node_x_shebang(&p) {
             out.push(p);
         }
-    }
-}
-
-fn types_name(pkg: &str) -> String {
-    match pkg.strip_prefix('@').and_then(|s| s.split_once('/')) {
-        Some((scope, name)) => format!("@types/{scope}__{name}"),
-        None => format!("@types/{pkg}"),
     }
 }
 
@@ -237,7 +235,7 @@ fn tsconfig(
             let types = deps
                 .join("types")
                 .join("node_modules")
-                .join(types_name(&pin.name));
+                .join(install::types_name(&pin.name));
             let key = format!("npm:{}@{}", pin.name, pin.spec);
             let types_dir = types.is_dir().then_some(&types);
             for (sub, targets) in package_paths(&pkg, types_dir) {
@@ -285,19 +283,14 @@ fn tsconfig(
 
 /// `<cache>/check/<id>/tsconfig.json`, written only if it changed.
 fn write_tsconfig(script: &Path, config: &serde_json::Value) -> Result<PathBuf, String> {
-    let id: String = Sha256::digest(script.to_string_lossy().as_bytes())
-        .iter()
-        .take(8)
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let dir = paths::cache_root().join("check").join(id);
-    let file = dir.join("tsconfig.json");
+    let id = paths::hex(&Sha256::digest(script.to_string_lossy().as_bytes())[..8]);
+    let file = paths::cache_root()
+        .join("check")
+        .join(id)
+        .join("tsconfig.json");
     let text = serde_json::to_string_pretty(config).unwrap() + "\n";
     if fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
-        fs::create_dir_all(&dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
-        let tmp = dir.join(format!(".tsconfig.{}.tmp", std::process::id()));
-        fs::write(&tmp, &text).map_err(|e| format!("writing {}: {e}", tmp.display()))?;
-        fs::rename(&tmp, &file).map_err(|e| format!("writing {}: {e}", file.display()))?;
+        paths::write_atomic(&file, text)?;
     }
     Ok(file)
 }
@@ -341,8 +334,7 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     let mut configs = vec![];
     for f in &files {
         let p = crate::prepare(f, &script::Shebang::default(), false, false)?;
-        let web = fs::read_to_string(f).is_ok_and(|s| script::parse_shebang(&s).web);
-        let node_types = if web {
+        let node_types = if p.web {
             None
         } else {
             Some(install::ensure_node_types(
@@ -351,8 +343,7 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                 false,
             )?)
         };
-        let abs = fs::canonicalize(f).unwrap_or_else(|_| f.clone());
-        let abs = PathBuf::from(abs.to_string_lossy().trim_start_matches(r"\\?\"));
+        let abs = canonical(f).unwrap_or_else(|| f.clone());
         let mut preps = vec![p];
         for sub in imported_scripts(&abs) {
             preps.push(crate::prepare(

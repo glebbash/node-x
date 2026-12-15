@@ -27,10 +27,10 @@ Hello world
 
 The package versions are in the imports and the Node version is in the shebang, so the file says everything it needs. Drop it in `~/bin`, send it to a friend, come back to it in a year.
 
-- **Types before the first run.** Open the file and VS Code fetches Node's types and your packages in the background. The squiggles go away on their own.
+- **Types before the first run.** Open the file and the editor fetches Node's types and your packages in the background. The squiggles clear on their own.
 - **Versions as you type.** Type `'npm:chalk@` and the editor lists chalk's versions, latest first.
 - **Nothing lands next to your script.** Packages go into a shared cache, and scripts with the same imports share one install.
-- **The Node you already have.** node-x uses your `node`, or one from nvm, fnm, Volta, mise, asdf or n, and downloads one only when nothing fits.
+- **The Node you already have.** Your `node`, or one from nvm, fnm, Volta, mise, asdf or n. node-x downloads one only when nothing fits.
 
 ## Install
 
@@ -60,9 +60,9 @@ Everything node-x does was already possible with plain Node and plain TypeScript
   <img src="docs/how-it-works-light.png" alt="Running hello.ts starts the node-x binary, which npm installs the pinned packages into a shared cache and starts node with a resolver hook that loads them from there. Opening hello.ts in your editor uses the editor's own TypeScript with one node-x plugin, which reads types and versions from the same cache.">
 </picture>
 
-- **A small binary**, about 2 MB, with nothing else to install. It reads the shebang and the imports, picks a Node, installs the pinned packages with that Node's own npm into the cache, then starts `node` with a resolver hook.
-- **A resolver hook**, loaded with `node --import`. It points `npm:chalk@6.0.1` at the cached copy. The rest is stock Node, including its built-in TypeScript support.
-- **A TypeScript server wrapper** for your editor. It loads the editor's own TypeScript with one plugin added, which points `npm:` imports at the same cache and gives the file Node's types. `node-x check` typechecks scripts from the command line with the newest TypeScript.
+- **A small binary**, about 2 MB. It reads the shebang and the imports, picks a Node, installs the pinned packages into the cache with that Node's own npm, then starts `node` with a resolver hook.
+- **A resolver hook**, loaded with `node --import`. It points `npm:chalk@6.0.1` at the cached copy. The rest is stock Node, TypeScript support included.
+- **A TypeScript server wrapper** for your editor. It loads the editor's own TypeScript with one plugin, which points `npm:` imports at the same cache and gives the file Node's types. `node-x check` typechecks scripts from the command line with the newest TypeScript.
 
 ## Editor setup
 
@@ -74,11 +74,11 @@ node-x setup vscode --remove   # turn it off
 node-x setup vscode --dry-run  # show what it would change
 ```
 
-It sets one thing: `typescript.tsdk` in your user settings for VS Code, Cursor, VSCodium and Windsurf, whichever you have, after backing up `settings.json` next to it. That points the editor at a small wrapper in node-x's data folder. The wrapper starts the editor's own TypeScript with the node-x plugin added. The plugin only touches files with a node-x shebang, so other files and projects behave exactly as before. A project that picks its own TypeScript wins inside that project.
+It sets one thing: `typescript.tsdk` in your user settings for VS Code, Cursor, VSCodium and Windsurf, whichever you have, after backing up `settings.json` next to it. That points the editor at the wrapper above, in node-x's data folder. The plugin only touches files with a node-x shebang, so other files and projects behave exactly as before. A project that picks its own TypeScript wins inside that project.
 
 ## Is it for you?
 
-Yes, for scripts and small tools you keep in a folder, trying a package without making a project, and small servers, bots and cron jobs that fit in a file or two.
+Yes, for scripts and small tools, trying a package without making a project, and small servers, bots and cron jobs that fit in a file or two.
 
 No, once you have several files that each need their own packages, a library you publish, or anything you bundle for the browser. Those want a `package.json`.
 

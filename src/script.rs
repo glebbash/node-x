@@ -1,5 +1,6 @@
 //! Reading a script: its shebang flags and its pinned `npm:` imports.
-//! The pin scan and the hash are mirrored in js/ts-plugin.js, keep both in sync.
+//! The pin scan and the hash are mirrored in the editor plugin
+//! (tsdk/node_modules/node-x-ts-plugin), keep both in sync.
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -24,11 +25,6 @@ pub struct Shebang {
 /// The TS plugin has the same check.
 pub fn is_node_x_line(first_line: &str) -> bool {
     first_line.starts_with("#!") && shebang_tokens(first_line).is_some()
-}
-
-#[cfg(test)]
-fn is_node_x_shebang(first_line: &str) -> bool {
-    is_node_x_line(first_line)
 }
 
 fn shebang_tokens(first_line: &str) -> Option<Vec<&str>> {
@@ -186,8 +182,11 @@ pub fn pins_hash(pins: &[Pin]) -> String {
         h.update(l.as_bytes());
         h.update(b"\n");
     }
-    let digest = h.finalize();
-    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+    // Not paths::hex: node-x web builds this file on its own.
+    h.finalize()[..8]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -196,11 +195,11 @@ mod tests {
 
     #[test]
     fn shebangs() {
-        assert!(is_node_x_shebang("#!/usr/bin/env -S node-x --node=24"));
-        assert!(is_node_x_shebang("#!/usr/bin/env node-x"));
-        assert!(is_node_x_shebang("#!/home/me/.local/bin/node-x"));
-        assert!(!is_node_x_shebang("#!/usr/bin/env node"));
-        assert!(!is_node_x_shebang("// node-x"));
+        assert!(is_node_x_line("#!/usr/bin/env -S node-x --node=24"));
+        assert!(is_node_x_line("#!/usr/bin/env node-x"));
+        assert!(is_node_x_line("#!/home/me/.local/bin/node-x"));
+        assert!(!is_node_x_line("#!/usr/bin/env node"));
+        assert!(!is_node_x_line("// node-x"));
         let s = parse_shebang(
             "#!/usr/bin/env -S node-x --node=24 --max-old-space-size=100\nconsole.log(1)",
         );

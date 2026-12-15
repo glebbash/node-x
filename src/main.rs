@@ -23,25 +23,24 @@ const HELP: &str = "\
 node-x: run single-file Node scripts with pinned npm imports
 
 usage:
-  node-x [--node=<range>] [node flags] <script.js|ts> [args...]
-  node-x check [<file|dir>...]                      typecheck scripts with the latest TypeScript (a folder: every file with a node-x shebang)
-  node-x --watch <script>                           rerun on save (new npm: imports get installed)
-  node-x cache [--force] [--no-types] <script>...   install a script's pins ahead of time
-                                                    (install scripts wait for the first run)
-  node-x node install <range>                       download an official Node build ahead of time
-  node-x node list                                  show the Node installs node-x can see
-  node-x versions [--all] <package>                 list a package's versions, latest first
-  node-x setup vscode [--remove] [--dry-run]        point VS Code/Cursor at the node-x TypeScript server
-  node-x tsdk                                       print the TypeScript server folder (typescript.tsdk)
-  node-x clean                                      delete installed deps and TypeScript
+  node-x [--node=<range>] [node flags] <script> [args...]
+  node-x --watch <script>                           rerun on save, installing new npm: imports
+  node-x check [<file|dir>...]                      typecheck scripts with the newest TypeScript
+  node-x cache [--force] [--no-types] <script>...   install a script's packages ahead of time
+  node-x node install <range>                       download a Node ahead of time
+  node-x node list                                  the Node installs node-x can see
+  node-x versions [--all] <package>                 a package's versions, latest first
+  node-x setup vscode [--remove] [--dry-run]        turn the editor setup on or off
+  node-x tsdk                                       print the folder typescript.tsdk points at
+  node-x clean                                      delete installed packages and TypeScript
   node-x --version
 
 in a script:
   #!/usr/bin/env -S node-x --node=24
-  import chalk from \"npm:chalk@5.4.1\"
+  import chalk from 'npm:chalk@6.0.1'
 
 env:
-  NODE_X_CACHE_DIR       where deps and downloaded Node builds go
+  NODE_X_CACHE_DIR       where packages and downloaded Node builds go
   NODE_X_NODE_MIRROR     Node download mirror (default https://nodejs.org/dist)
 ";
 
@@ -124,6 +123,8 @@ struct Prepared {
     node_flags: Vec<String>,
     deps: Option<PathBuf>,
     pins: Vec<script::Pin>,
+    /// `--web` in the shebang: browser code.
+    web: bool,
 }
 
 fn prepare(
@@ -142,10 +143,7 @@ fn prepare(
         }
     }
     let node_range = cli.node.clone().or(sb.node.clone());
-    let req = match &node_range {
-        Some(r) => Some(NodeReq::parse(r)?),
-        None => None,
-    };
+    let req = node_range.as_deref().map(NodeReq::parse).transpose()?;
     let node = node::find(req.as_ref())?;
     let deps = if pins.is_empty() {
         None
@@ -162,6 +160,7 @@ fn prepare(
         node_flags,
         deps,
         pins,
+        web: sb.web,
     })
 }
 
@@ -178,16 +177,23 @@ fn is_ts(p: &Path) -> bool {
     )
 }
 
+/// Is `v` at least the given release on its major line, or on a newer major
+/// than all of them? `since(v, &[(22, 15), (23, 5)])` is 22.15+, 23.5+, 24+.
+fn since(v: &semver::Version, firsts: &[(u64, u64)]) -> bool {
+    firsts
+        .iter()
+        .any(|&(maj, min)| v.major == maj && v.minor >= min)
+        || firsts.last().is_some_and(|&(maj, _)| v.major > maj)
+}
+
 /// Flags this node needs to run TypeScript, or an error if it can't.
 fn ts_flags(v: &semver::Version) -> Result<Vec<String>, String> {
-    let (maj, min) = (v.major, v.minor);
-    if maj < 22 || (maj == 22 && min < 6) {
+    if !since(v, &[(22, 6)]) {
         return Err(format!(
             "Node {v} can't run TypeScript directly, it needs 22.6 or newer (try --node=24)"
         ));
     }
-    let unflagged = (maj == 22 && min >= 18) || (maj == 23 && min >= 6) || maj >= 24;
-    if unflagged {
+    if since(v, &[(22, 18), (23, 6)]) {
         Ok(vec![])
     } else {
         // Older 22.x/23.x need the flag and print a warning on every run.
@@ -203,9 +209,8 @@ fn ts_flags(v: &semver::Version) -> Result<Vec<String>, String> {
 /// (22.15, 23.5) the entry can still be checked against that package.json,
 /// so hide the warning it prints there. --disable-warning is 20.11+ / 21.3+.
 fn typeless_flag(v: &semver::Version) -> Option<&'static str> {
-    let (maj, min) = (v.major, v.minor);
-    let has_hooks = (maj == 22 && min >= 15) || (maj == 23 && min >= 5) || maj >= 24;
-    let has_flag = (maj == 20 && min >= 11) || (maj == 21 && min >= 3) || maj >= 22;
+    let has_hooks = since(v, &[(22, 15), (23, 5)]);
+    let has_flag = since(v, &[(20, 11), (21, 3)]);
     (has_flag && !has_hooks).then_some("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON")
 }
 
@@ -229,18 +234,12 @@ fn file_url(p: &Path) -> String {
 }
 
 fn hook_path() -> Result<PathBuf, String> {
-    let digest: String = Sha256::digest(HOOK.as_bytes())
-        .iter()
-        .take(6)
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let dir = paths::cache_root().join("runtime");
-    let p = dir.join(format!("hook-{digest}.mjs"));
+    let digest = paths::hex(&Sha256::digest(HOOK.as_bytes())[..6]);
+    let p = paths::cache_root()
+        .join("runtime")
+        .join(format!("hook-{digest}.mjs"));
     if !p.is_file() {
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let tmp = dir.join(format!(".hook-{}.tmp", std::process::id()));
-        fs::write(&tmp, HOOK).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+        paths::write_atomic(&p, HOOK)?;
     }
     Ok(p)
 }
@@ -314,6 +313,19 @@ fn exec(mut cmd: Command, bin: &Path) -> Result<ExitCode, String> {
     ))
 }
 
+/// The range of `--node=<range>` or `--node <range>` at `args[*i]`, moving
+/// `i` onto its last part.
+fn node_flag(args: &[String], i: &mut usize) -> Result<String, String> {
+    if let Some(v) = args[*i].strip_prefix("--node=") {
+        return Ok(v.to_string());
+    }
+    *i += 1;
+    match args.get(*i) {
+        Some(v) if args[*i - 1] == "--node" => Ok(v.clone()),
+        _ => Err(format!("{} needs a range, like --node=24", args[*i - 1])),
+    }
+}
+
 fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
     let mut force = false;
     let mut types = true;
@@ -329,11 +341,7 @@ fn cmd_cache(args: &[String]) -> Result<ExitCode, String> {
             "--quiet" | "-q" => quiet = true,
             // What a run does: install scripts run now (the hook uses it).
             "--scripts" => run_scripts = true,
-            "--node" if i + 1 < args.len() => {
-                i += 1;
-                cli.node = Some(args[i].clone());
-            }
-            a if a.starts_with("--node=") => cli.node = Some(a[7..].to_string()),
+            a if a.starts_with("--node") => cli.node = Some(node_flag(args, &mut i)?),
             a if a.starts_with('-') => return Err(format!("unknown flag {a} for cache")),
             a => scripts.push(PathBuf::from(a)),
         }
@@ -372,11 +380,7 @@ fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--node" if i + 1 < args.len() => {
-                i += 1;
-                range = Some(args[i].clone());
-            }
-            a if a.starts_with("--node=") => range = Some(a[7..].to_string()),
+            a if a.starts_with("--node") => range = Some(node_flag(args, &mut i)?),
             a if a.starts_with('-') => return Err(format!("unknown flag {a} for prefetch")),
             a => {
                 let (name, spec, _) = script::parse_specifier(a)?;
@@ -387,10 +391,7 @@ fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
         }
         i += 1;
     }
-    let req = match &range {
-        Some(r) => Some(NodeReq::parse(r)?),
-        None => None,
-    };
+    let req = range.as_deref().map(NodeReq::parse).transpose()?;
     let node = node::find(req.as_ref())?;
     install::ensure_node_types(&node, range.as_deref(), false)?;
     if !pins.is_empty() {
@@ -410,12 +411,9 @@ fn cmd_node(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("list") => {
-            if let Some(n) = node::path_node() {
-                println!("{:<10} {:<8} {}", n.version, n.source, n.bin.display());
-            }
             let mut all = node::scan_installs();
             all.sort_by(|a, b| b.version.cmp(&a.version));
-            for n in all {
+            for n in node::path_node().into_iter().chain(all) {
                 println!("{:<10} {:<8} {}", n.version, n.source, n.bin.display());
             }
             Ok(ExitCode::SUCCESS)
@@ -439,6 +437,13 @@ mod tests {
         );
         assert!(ts_flags(&v("22.18.0")).unwrap().is_empty());
         assert!(ts_flags(&v("24.0.0")).unwrap().is_empty());
+        assert!(ts_flags(&v("23.5.0")).unwrap().len() == 2);
+        assert_eq!(typeless_flag(&v("20.10.0")), None);
+        assert!(typeless_flag(&v("20.11.0")).is_some());
+        assert!(typeless_flag(&v("22.14.0")).is_some());
+        assert_eq!(typeless_flag(&v("22.15.0")), None);
+        assert!(typeless_flag(&v("23.4.0")).is_some());
+        assert_eq!(typeless_flag(&v("24.0.0")), None);
     }
 
     #[test]

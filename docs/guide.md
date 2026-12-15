@@ -1,7 +1,5 @@
 # node-x guide
 
-The [README](../README.md) has the pitch. This page has the details.
-
 ## Commands
 
 ```sh
@@ -41,15 +39,15 @@ for (const step of ['css', 'icons', 'pages']) {
 }
 ```
 
-Each of those has its own shebang and its own `npm:` imports, and node-x installs them the first time one is imported. They run in the main script's Node, whatever their own shebang asks for. A plain helper file (no node-x shebang) can't have `npm:` imports, and neither can the npm packages your scripts use.
+Each of those has its own shebang and its own `npm:` imports, and node-x installs them the first time one is imported. They run in the main script's Node, whatever their own shebang asks for.
 
 ## In the editor
 
 ![types in VS Code](vscode.gif)
 
-If you said yes during install (or ran `node-x setup vscode` later), your editor's user-level `typescript.tsdk` setting points at a small wrapper, see [Editor setup](../README.md#editor-setup). The wrapper loads the editor's own TypeScript and adds one plugin, so everything else stays stock. The plugin only touches files with a node-x shebang, so the rest of a project keeps its own settings. It needs TypeScript 5.0 or newer, and flagging `enum` needs 5.8. Imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
+With the [editor setup](../README.md#editor-setup) on, `npm:` imports resolve to the exact versions you pinned, with hovers, completions and go to definition.
 
-You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang (downloaded if nothing you have fits), Node's types, and every pinned package. The red squiggles clear by themselves a few seconds later, and the first run starts right away because it's all cached.
+You don't have to run anything first. When you open a node-x script, the editor fetches what it needs in the background: the Node from your shebang, Node's types, and every pinned package. The squiggles clear a few seconds later, and the first run starts right away because it's all cached.
 
 Type `"npm:chalk@` and the editor lists that package's versions, latest first. node-x starts fetching the list as soon as the name is in the file, so it's there right away or within about half a second.
 
@@ -74,9 +72,9 @@ node-x check .                 # every file with a node-x shebang under here
 node-x check scripts/*.ts      # just these files
 ```
 
-A folder gets scanned for files with a node-x shebang, skipping `node_modules` and hidden folders. Files without one are skipped. It installs whatever the scripts need first, runs `tsc`, and exits with 1 if there are errors.
+A folder gets scanned for files with a node-x shebang, skipping `node_modules` and hidden folders. It installs whatever the scripts need, runs `tsc`, and exits with 1 if there are errors.
 
-It always uses the newest TypeScript release, 7.x today, which node-x installs into its cache and looks up again at most once a day. Each script gets a `tsconfig.json` in the cache with the editor's settings and a `paths` entry for every `npm:` import (its own and those of node-x scripts it imports by path), so you can open it to see exactly what was checked. The editor plugin adds a few checks of its own that `tsc` doesn't know about, like a missing `.ts` extension or an `npm:` import in a helper file.
+It uses the newest TypeScript release, 7.x today, installed into the cache and looked up again at most once a day. Each script gets a `tsconfig.json` in the cache with the editor's settings and a `paths` entry for every `npm:` import, so you can open it to see exactly what was checked. The editor adds a few checks `tsc` doesn't know about, like a missing `.ts` extension or an `npm:` import in a helper file.
 
 ## Limitations
 
@@ -87,7 +85,7 @@ It always uses the newest TypeScript release, 7.x today, which node-x installs i
 - **The import has to be a plain string.** `` `npm:${name}` `` won't get installed.
 - **TypeScript needs Node 22.6 or newer** and runs on Node's own type stripping, so no `enum` or `namespace`, and type imports need `import type`.
 - **A project that picks its own TypeScript in the editor** (its own `typescript.tsdk`, or "Use Workspace Version") skips the wrapper, so node-x scripts inside that project don't get `npm:` types there. Everything else in the project keeps working as usual, and `node-x check` still works.
-- **The editor needs TypeScript 5.0 or newer.** On an older one, node-x scripts get a warning and `npm:` imports stay unresolved. TypeScript 7 can't load plugins yet, so in a window running 7 node-x scripts don't get their types.
+- **The editor needs TypeScript 5.0 or newer** (5.8 to flag `enum`). On an older one, node-x scripts get a warning and `npm:` imports stay unresolved. TypeScript 7 can't load plugins yet, so in a window running 7 node-x scripts don't get their types.
 
 ## How a run works
 

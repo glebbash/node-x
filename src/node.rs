@@ -1,8 +1,8 @@
 //! Finding a Node binary that fits `--node=<range>`.
 //!
-//! Order: node on PATH, then installs from version managers (read only),
-//! then builds node-x downloaded earlier, then a download of an official
-//! build (the newest LTS when the script doesn't say).
+//! Order: node on PATH, then the newest fitting install from a version
+//! manager (read only) or node-x's own downloads, then a fresh download of an
+//! official build (the newest LTS when the script doesn't say).
 
 use crate::paths;
 use semver::{Version, VersionReq};
@@ -140,12 +140,6 @@ fn probe(bin: &Path) -> Option<(PathBuf, Version)> {
     Some((exe, ver))
 }
 
-fn env_path(name: &str) -> Option<PathBuf> {
-    env::var_os(name)
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-}
-
 /// (versions dir, path from a version dir to the node binary, label)
 fn manager_dirs() -> Vec<(PathBuf, PathBuf, &'static str)> {
     let home = paths::home();
@@ -157,16 +151,16 @@ fn manager_dirs() -> Vec<(PathBuf, PathBuf, &'static str)> {
     out.push((paths::node_dir(), bin.clone(), "node-x"));
 
     if cfg!(windows) {
-        let appdata = env_path("APPDATA").unwrap_or_else(|| home.join("AppData").join("Roaming"));
-        let local = env_path("LOCALAPPDATA").unwrap_or_else(|| home.join("AppData").join("Local"));
+        let appdata = paths::env_or_home("APPDATA", &["AppData", "Roaming"]);
+        let local = paths::env_or_home("LOCALAPPDATA", &["AppData", "Local"]);
         out.push((
-            env_path("NVM_HOME").unwrap_or_else(|| appdata.join("nvm")),
+            paths::env_dir("NVM_HOME").unwrap_or_else(|| appdata.join("nvm")),
             bin.clone(),
             "nvm",
         ));
-        let fnm = env_path("FNM_DIR").unwrap_or_else(|| appdata.join("fnm"));
+        let fnm = paths::env_dir("FNM_DIR").unwrap_or_else(|| appdata.join("fnm"));
         out.push((fnm.join("node-versions"), inst_bin.clone(), "fnm"));
-        let volta = env_path("VOLTA_HOME").unwrap_or_else(|| local.join("Volta"));
+        let volta = paths::env_dir("VOLTA_HOME").unwrap_or_else(|| local.join("Volta"));
         out.push((
             volta.join("tools").join("image").join("node"),
             bin.clone(),
@@ -175,41 +169,36 @@ fn manager_dirs() -> Vec<(PathBuf, PathBuf, &'static str)> {
         return out;
     }
 
-    let nvm = env_path("NVM_DIR").unwrap_or_else(|| home.join(".nvm"));
+    let nvm = paths::env_or_home("NVM_DIR", &[".nvm"]);
     out.push((nvm.join("versions").join("node"), bin.clone(), "nvm"));
 
     let mut fnm_dirs = vec![];
-    if let Some(d) = env_path("FNM_DIR") {
+    if let Some(d) = paths::env_dir("FNM_DIR") {
         fnm_dirs.push(d);
     }
     if cfg!(target_os = "macos") {
         fnm_dirs.push(home.join("Library").join("Application Support").join("fnm"));
     }
-    fnm_dirs.push(
-        env_path("XDG_DATA_HOME")
-            .unwrap_or_else(|| home.join(".local").join("share"))
-            .join("fnm"),
-    );
+    fnm_dirs.push(paths::env_or_home("XDG_DATA_HOME", &[".local", "share"]).join("fnm"));
     fnm_dirs.push(home.join(".fnm"));
     for d in fnm_dirs {
         out.push((d.join("node-versions"), inst_bin.clone(), "fnm"));
     }
 
-    let volta = env_path("VOLTA_HOME").unwrap_or_else(|| home.join(".volta"));
+    let volta = paths::env_or_home("VOLTA_HOME", &[".volta"]);
     out.push((
         volta.join("tools").join("image").join("node"),
         bin.clone(),
         "volta",
     ));
 
-    let mise =
-        env_path("MISE_DATA_DIR").unwrap_or_else(|| home.join(".local").join("share").join("mise"));
+    let mise = paths::env_or_home("MISE_DATA_DIR", &[".local", "share", "mise"]);
     out.push((mise.join("installs").join("node"), bin.clone(), "mise"));
 
-    let asdf = env_path("ASDF_DATA_DIR").unwrap_or_else(|| home.join(".asdf"));
+    let asdf = paths::env_or_home("ASDF_DATA_DIR", &[".asdf"]);
     out.push((asdf.join("installs").join("nodejs"), bin.clone(), "asdf"));
 
-    let n_prefix = env_path("N_PREFIX").unwrap_or_else(|| PathBuf::from("/usr/local"));
+    let n_prefix = paths::env_dir("N_PREFIX").unwrap_or_else(|| PathBuf::from("/usr/local"));
     out.push((n_prefix.join("n").join("versions").join("node"), bin, "n"));
     out
 }
