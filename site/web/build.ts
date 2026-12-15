@@ -65,21 +65,6 @@ async function openVsxExtension(id: string, version: string, target: string) {
   return JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
 }
 
-/** node-x's script rules (src/script.rs) as wasm. Rebuilt when Rust can target wasm, else the committed copy is used. */
-function buildCore(target: string) {
-  const crate = path.join(ROOT, 'core');
-  let canBuild = false;
-  try {
-    canBuild = execFileSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' }).includes('wasm32-unknown-unknown');
-  } catch {}
-  if (!canBuild) {
-    console.log('no Rust wasm target, using the committed core/script.wasm');
-    return;
-  }
-  execFileSync('cargo', ['build', '--release', '--target', 'wasm32-unknown-unknown'], { cwd: crate, stdio: 'inherit' });
-  fs.copyFileSync(path.join(crate, 'target/wasm32-unknown-unknown/release/node_x_play_core.wasm'), target);
-}
-
 export async function buildWeb(out: string) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
@@ -117,13 +102,13 @@ export async function buildWeb(out: string) {
   fs.rmSync(path.join(vscodeOut, 'out/vs/sessions'), { recursive: true, force: true });
 
   // Our extension: its sources and the runtime scripts run on are bundled with esbuild (the wasm build, which
-  // runs anywhere Node does), the TypeScript plugin goes where the TypeScript server looks for plugins.
+  // runs anywhere Node does), the TypeScript plugin goes where the TypeScript server looks for plugins. core/ has
+  // node-x's script rules as wasm, committed and written by node-x's own cargo build (see build.rs).
   for (const [name, version] of Object.entries(CFG.vendor)) await npmPackage(name, version);
   const esbuildDir = await npmPackage('esbuild-wasm', CFG.esbuildWasm);
   const esbuild: Esbuild = (await import(pathToFileURL(path.join(esbuildDir, 'lib/main.js')).href)).default;
   const extSrc = path.join(ROOT, 'extensions/node-x');
   const ext = path.join(out, 'extensions/node-x');
-  buildCore(path.join(extSrc, 'core/script.wasm'));
   fs.mkdirSync(ext, { recursive: true });
   const common = { bundle: true, logLevel: 'warning', nodePaths: [path.join(CACHE, 'node_modules')], target: 'es2022', legalComments: 'none' };
   await esbuild.build({

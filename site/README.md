@@ -54,10 +54,10 @@ VS Code in the browser (the github1s build of Code - OSS) with one extension of 
 What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.
 
 The shebang and flag parsing, the pin scan, the pin errors and the deps hash come from the CLI's own Rust code
-(`src/script.rs`), built to a small wasm module from `web/core`. `build.ts` rebuilds it when the
-`wasm32-unknown-unknown` Rust target is installed (`rustup target add wasm32-unknown-unknown`) and otherwise uses the
-committed `web/extensions/node-x/core/script.wasm`, which is what happens on Cloudflare. Rebuild and commit it after
-changing `src/script.rs`.
+(`src/script.rs`), built to a small wasm module from `web/core`. The site uses the committed
+`web/extensions/node-x/core/script.wasm`. node-x's own `cargo build` rewrites it when the `wasm32-unknown-unknown`
+target is installed (`rustup target add wasm32-unknown-unknown`), so after changing `src/script.rs`, build and commit
+it.
 
 Versions of the downloaded parts are in `web/config.json`. `openVsx` pins extensions from Open VSX (the GitHub theme,
 like the LO playground), and `defaultTheme` has to be one of their themes or a built-in one.
