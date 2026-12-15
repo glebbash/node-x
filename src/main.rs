@@ -177,16 +177,23 @@ fn is_ts(p: &Path) -> bool {
     )
 }
 
+/// Is `v` at least the given release on its major line, or on a newer major
+/// than all of them? `since(v, &[(22, 15), (23, 5)])` is 22.15+, 23.5+, 24+.
+fn since(v: &semver::Version, firsts: &[(u64, u64)]) -> bool {
+    firsts
+        .iter()
+        .any(|&(maj, min)| v.major == maj && v.minor >= min)
+        || firsts.last().is_some_and(|&(maj, _)| v.major > maj)
+}
+
 /// Flags this node needs to run TypeScript, or an error if it can't.
 fn ts_flags(v: &semver::Version) -> Result<Vec<String>, String> {
-    let (maj, min) = (v.major, v.minor);
-    if maj < 22 || (maj == 22 && min < 6) {
+    if !since(v, &[(22, 6)]) {
         return Err(format!(
             "Node {v} can't run TypeScript directly, it needs 22.6 or newer (try --node=24)"
         ));
     }
-    let unflagged = (maj == 22 && min >= 18) || (maj == 23 && min >= 6) || maj >= 24;
-    if unflagged {
+    if since(v, &[(22, 18), (23, 6)]) {
         Ok(vec![])
     } else {
         // Older 22.x/23.x need the flag and print a warning on every run.
@@ -202,9 +209,8 @@ fn ts_flags(v: &semver::Version) -> Result<Vec<String>, String> {
 /// (22.15, 23.5) the entry can still be checked against that package.json,
 /// so hide the warning it prints there. --disable-warning is 20.11+ / 21.3+.
 fn typeless_flag(v: &semver::Version) -> Option<&'static str> {
-    let (maj, min) = (v.major, v.minor);
-    let has_hooks = (maj == 22 && min >= 15) || (maj == 23 && min >= 5) || maj >= 24;
-    let has_flag = (maj == 20 && min >= 11) || (maj == 21 && min >= 3) || maj >= 22;
+    let has_hooks = since(v, &[(22, 15), (23, 5)]);
+    let has_flag = since(v, &[(20, 11), (21, 3)]);
     (has_flag && !has_hooks).then_some("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON")
 }
 
@@ -431,6 +437,13 @@ mod tests {
         );
         assert!(ts_flags(&v("22.18.0")).unwrap().is_empty());
         assert!(ts_flags(&v("24.0.0")).unwrap().is_empty());
+        assert!(ts_flags(&v("23.5.0")).unwrap().len() == 2);
+        assert_eq!(typeless_flag(&v("20.10.0")), None);
+        assert!(typeless_flag(&v("20.11.0")).is_some());
+        assert!(typeless_flag(&v("22.14.0")).is_some());
+        assert_eq!(typeless_flag(&v("22.15.0")), None);
+        assert!(typeless_flag(&v("23.4.0")).is_some());
+        assert_eq!(typeless_flag(&v("24.0.0")), None);
     }
 
     #[test]
