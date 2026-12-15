@@ -26,11 +26,6 @@ pub fn is_node_x_line(first_line: &str) -> bool {
     first_line.starts_with("#!") && shebang_tokens(first_line).is_some()
 }
 
-#[cfg(test)]
-fn is_node_x_shebang(first_line: &str) -> bool {
-    is_node_x_line(first_line)
-}
-
 fn shebang_tokens(first_line: &str) -> Option<Vec<&str>> {
     let rest = first_line.strip_prefix("#!")?;
     let mut tokens = rest.split_whitespace();
@@ -196,11 +191,11 @@ mod tests {
 
     #[test]
     fn shebangs() {
-        assert!(is_node_x_shebang("#!/usr/bin/env -S node-x --node=24"));
-        assert!(is_node_x_shebang("#!/usr/bin/env node-x"));
-        assert!(is_node_x_shebang("#!/home/me/.local/bin/node-x"));
-        assert!(!is_node_x_shebang("#!/usr/bin/env node"));
-        assert!(!is_node_x_shebang("// node-x"));
+        assert!(is_node_x_line("#!/usr/bin/env -S node-x --node=24"));
+        assert!(is_node_x_line("#!/usr/bin/env node-x"));
+        assert!(is_node_x_line("#!/home/me/.local/bin/node-x"));
+        assert!(!is_node_x_line("#!/usr/bin/env node"));
+        assert!(!is_node_x_line("// node-x"));
         let s = parse_shebang(
             "#!/usr/bin/env -S node-x --node=24 --max-old-space-size=100\nconsole.log(1)",
         );

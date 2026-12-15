@@ -142,10 +142,7 @@ fn prepare(
         }
     }
     let node_range = cli.node.clone().or(sb.node.clone());
-    let req = match &node_range {
-        Some(r) => Some(NodeReq::parse(r)?),
-        None => None,
-    };
+    let req = node_range.as_deref().map(NodeReq::parse).transpose()?;
     let node = node::find(req.as_ref())?;
     let deps = if pins.is_empty() {
         None
@@ -381,10 +378,7 @@ fn cmd_prefetch(args: &[String]) -> Result<ExitCode, String> {
         }
         i += 1;
     }
-    let req = match &range {
-        Some(r) => Some(NodeReq::parse(r)?),
-        None => None,
-    };
+    let req = range.as_deref().map(NodeReq::parse).transpose()?;
     let node = node::find(req.as_ref())?;
     install::ensure_node_types(&node, range.as_deref(), false)?;
     if !pins.is_empty() {

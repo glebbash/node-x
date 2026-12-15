@@ -22,6 +22,16 @@ pub struct Versions {
     pub missing: bool,
 }
 
+impl Versions {
+    fn missing() -> Versions {
+        Versions {
+            versions: vec![],
+            tags: BTreeMap::new(),
+            missing: true,
+        }
+    }
+}
+
 pub fn valid_name(name: &str) -> bool {
     let part = |s: &str| {
         !s.is_empty()
@@ -215,18 +225,10 @@ pub fn fetch(name: &str) -> Result<Versions, String> {
     }
     let v = match fetch_direct(name) {
         Fetched::Found(v) => v,
-        Fetched::Missing => Versions {
-            versions: vec![],
-            tags: BTreeMap::new(),
-            missing: true,
-        },
+        Fetched::Missing => Versions::missing(),
         Fetched::Failed(direct) => match fetch_npm(name) {
             Fetched::Found(v) => v,
-            Fetched::Missing => Versions {
-                versions: vec![],
-                tags: BTreeMap::new(),
-                missing: true,
-            },
+            Fetched::Missing => Versions::missing(),
             Fetched::Failed(npm) => return Err(format!("{direct}; {npm}")),
         },
     };
@@ -307,10 +309,12 @@ pub fn cmd(args: &[String]) -> Result<std::process::ExitCode, String> {
 }
 
 #[cfg(test)]
-mod resolve_tests {
+mod tests {
+    use super::*;
+
     #[test]
     fn tags_and_ranges_resolve_to_one_version() {
-        let v = super::Versions {
+        let v = Versions {
             versions: ["1.5.0", "1.6.0", "1.6.9", "2.0.0-beta.1"]
                 .map(String::from)
                 .to_vec(),
@@ -322,17 +326,12 @@ mod resolve_tests {
             .collect(),
             missing: false,
         };
-        assert_eq!(super::resolve(&v, "latest").as_deref(), Some("1.6.9"));
-        assert_eq!(super::resolve(&v, "next").as_deref(), Some("2.0.0-beta.1"));
-        assert_eq!(super::resolve(&v, "~1.5.0").as_deref(), Some("1.5.0"));
-        assert_eq!(super::resolve(&v, "*").as_deref(), Some("1.6.9"));
-        assert_eq!(super::resolve(&v, "^3").as_deref(), None);
+        assert_eq!(resolve(&v, "latest").as_deref(), Some("1.6.9"));
+        assert_eq!(resolve(&v, "next").as_deref(), Some("2.0.0-beta.1"));
+        assert_eq!(resolve(&v, "~1.5.0").as_deref(), Some("1.5.0"));
+        assert_eq!(resolve(&v, "*").as_deref(), Some("1.6.9"));
+        assert_eq!(resolve(&v, "^3").as_deref(), None);
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
 
     #[test]
     fn names() {

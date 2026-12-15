@@ -13,7 +13,7 @@ use std::path::PathBuf;
 /// How long a looked-up version list counts as fresh.
 const FRESH_MS: u64 = 24 * 60 * 60 * 1000;
 
-const READY: &str = ".node-x-ok";
+use install::READY;
 
 pub struct Ts {
     pub version: Version,
@@ -85,13 +85,11 @@ pub fn ensure(node: &NodeInstall) -> Result<Ts, String> {
     let dir = root().join(version.to_string());
     if !dir.join(READY).is_file() {
         eprintln!("node-x: installing TypeScript {version}");
-        let spec = version.to_string();
         install::install_into(
             &dir,
             "node-x-typescript",
-            &[("typescript".to_string(), spec.clone())],
+            &[("typescript".to_string(), version.to_string())],
             node,
-            &[format!("typescript@{spec}")],
         )?;
     }
     Ok(Ts {

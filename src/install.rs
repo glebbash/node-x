@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const READY: &str = ".node-x-ok";
+pub const READY: &str = ".node-x-ok";
 /// Left in a deps dir that was installed with install scripts off. Lists the
 /// packages whose scripts still have to run; the next run runs them.
 const PENDING: &str = ".node-x-scripts";
@@ -300,7 +300,7 @@ fn installed_major(pkg_dir: &Path) -> Option<u64> {
     crate::node::parse_version(json["version"].as_str()?).map(|v| v.major)
 }
 
-fn types_name(pkg: &str) -> String {
+pub fn types_name(pkg: &str) -> String {
     match pkg.strip_prefix('@').and_then(|s| s.split_once('/')) {
         Some((scope, name)) => format!("@types/{scope}__{name}"),
         None => format!("@types/{pkg}"),
@@ -360,7 +360,7 @@ pub fn ensure_types(
     if !list.is_empty() {
         eprintln!("node-x: adding editor types {}", list.join(", "));
     }
-    install_into(&dir, "node-x-types", &deps, node, &list)
+    install_into(&dir, "node-x-types", &deps, node)
 }
 
 /// Installs `deps` into a fresh `dir` next to it, then moves it in place.
@@ -369,8 +369,8 @@ pub fn install_into(
     name: &str,
     deps: &[(String, String)],
     node: &NodeInstall,
-    list: &[String],
 ) -> Result<(), String> {
+    let list: Vec<String> = deps.iter().map(|(n, s)| format!("{n}@{s}")).collect();
     let parent = dir.parent().unwrap();
     fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
     let base = dir.file_name().unwrap().to_string_lossy();
@@ -422,13 +422,7 @@ pub fn ensure_node_types(
     if force || !dir.join(READY).is_file() {
         let deps = vec![("@types/node".to_string(), format!("^{major}"))];
         eprintln!("node-x: adding Node {major} types (@types/node@^{major})");
-        install_into(
-            &dir,
-            "node-x-node-types",
-            &deps,
-            node,
-            &[format!("@types/node@^{major}")],
-        )?;
+        install_into(&dir, "node-x-node-types", &deps, node)?;
     }
     let pointer = root.join(format!("for-{}", node_key(range)));
     let text = format!("{major}\n");
