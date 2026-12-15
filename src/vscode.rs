@@ -52,27 +52,16 @@ const EDITORS: &[(&str, &str, &[&str], &str)] = &[
         ".windsurf-server",
     ),
 ];
+
 fn user_dir(folder: &str) -> PathBuf {
-    let home = paths::home();
-    if cfg!(windows) {
-        env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join("AppData").join("Roaming"))
-            .join(folder)
-            .join("User")
+    let base = if cfg!(windows) {
+        paths::env_or_home("APPDATA", &["AppData", "Roaming"])
     } else if cfg!(target_os = "macos") {
-        home.join("Library")
-            .join("Application Support")
-            .join(folder)
-            .join("User")
+        paths::home().join("Library").join("Application Support")
     } else {
-        env::var_os("XDG_CONFIG_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".config"))
-            .join(folder)
-            .join("User")
-    }
+        paths::env_or_home("XDG_CONFIG_HOME", &[".config"])
+    };
+    base.join(folder).join("User")
 }
 
 /// Settings folders to update: each editor's user settings, plus the machine

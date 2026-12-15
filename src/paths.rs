@@ -17,45 +17,42 @@ pub fn env_dir(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// The folder in env var `var`, or `home/<fallback...>` when it isn't set.
+pub fn env_or_home(var: &str, fallback: &[&str]) -> PathBuf {
+    env_dir(var).unwrap_or_else(|| fallback.iter().fold(home(), |p, s| p.join(s)))
+}
+
 /// Installed deps, downloaded Node builds, the runtime hook.
 pub fn cache_root() -> PathBuf {
     if let Some(p) = env_dir("NODE_X_CACHE_DIR") {
-        return p;
-    }
-    if cfg!(windows) {
-        return env_dir("LOCALAPPDATA")
-            .unwrap_or_else(|| home().join("AppData").join("Local"))
+        p
+    } else if cfg!(windows) {
+        env_or_home("LOCALAPPDATA", &["AppData", "Local"])
             .join("node-x")
-            .join("cache");
+            .join("cache")
+    } else if cfg!(target_os = "macos") {
+        home().join("Library").join("Caches").join("node-x")
+    } else {
+        env_or_home("XDG_CACHE_HOME", &[".cache"]).join("node-x")
     }
-    if cfg!(target_os = "macos") {
-        return home().join("Library").join("Caches").join("node-x");
-    }
-    env_dir("XDG_CACHE_HOME")
-        .unwrap_or_else(|| home().join(".cache"))
-        .join("node-x")
 }
 
 /// The tsserver wrapper lives here (it has to outlive cache cleaning).
 pub fn data_root() -> PathBuf {
     if let Some(p) = env_dir("NODE_X_DATA_DIR") {
-        return p;
-    }
-    if cfg!(windows) {
-        return env_dir("LOCALAPPDATA")
-            .unwrap_or_else(|| home().join("AppData").join("Local"))
+        p
+    } else if cfg!(windows) {
+        env_or_home("LOCALAPPDATA", &["AppData", "Local"])
             .join("node-x")
-            .join("data");
-    }
-    if cfg!(target_os = "macos") {
-        return home()
+            .join("data")
+    } else if cfg!(target_os = "macos") {
+        home()
             .join("Library")
             .join("Application Support")
-            .join("node-x");
+            .join("node-x")
+    } else {
+        env_or_home("XDG_DATA_HOME", &[".local", "share"]).join("node-x")
     }
-    env_dir("XDG_DATA_HOME")
-        .unwrap_or_else(|| home().join(".local").join("share"))
-        .join("node-x")
 }
 
 pub fn deps_dir(hash: &str) -> PathBuf {
