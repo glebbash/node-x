@@ -58,7 +58,7 @@ function serve(port: number) {
     ".ico": "image/x-icon",
     ".ttf": "font/ttf",
     ".woff": "font/woff",
-    ".woff2": "font/woff",
+    ".woff2": "font/woff2",
     ".sh": "text/plain; charset=utf-8",
   };
   http
