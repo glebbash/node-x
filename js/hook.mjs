@@ -206,23 +206,12 @@ function depsRequire(dir) {
 /** "npm:@scope/pkg@1.2.3/sub" -> "@scope/pkg/sub" */
 function strip(specifier) {
   const rest = specifier.slice(4)
-  let nameEnd
-  if (rest.startsWith('@')) {
-    const slash = rest.indexOf('/')
-    const t = slash < 0 ? -1 : rest.slice(slash + 1).search(/[@/]/)
-    nameEnd = slash < 0 ? rest.length : t < 0 ? rest.length : slash + 1 + t
-  } else {
-    const t = rest.search(/[@/]/)
-    nameEnd = t < 0 ? rest.length : t
-  }
-  let tail = rest.slice(nameEnd)
-  if (tail.startsWith('@')) {
-    const i = tail.indexOf('/')
-    tail = i < 0 ? '' : tail.slice(i)
-  }
-  return rest.slice(0, nameEnd) + tail
+  const p = parseSpecifier(rest)
+  if (!p) return rest
+  return p.sub ? `${p.name}/${p.sub}` : p.name
 }
 
+const relative = (file) => path.relative(process.cwd(), file) || file
 const isNpm = (s) => typeof s === 'string' && s.startsWith('npm:')
 
 // A node-x script stands on its own: it doesn't read a package.json or a
@@ -250,10 +239,8 @@ function localFile(url) {
 const ESM_SYNTAX = /^[ \t]*(import\s*[\w{*'"]|export\s*[\w{*])|\bimport\.meta\b/m
 const formats = new Map()
 function formatOf(url) {
-  if (formats.has(url)) return formats.get(url)
-  const format = detectFormat(url)
-  formats.set(url, format)
-  return format
+  if (!formats.has(url)) formats.set(url, detectFormat(url))
+  return formats.get(url)
 }
 function detectFormat(url) {
   const file = localFile(url)
@@ -276,7 +263,7 @@ function isBare(specifier) {
   return !module.isBuiltin(specifier)
 }
 function bareImport(specifier, parent) {
-  const where = path.relative(process.cwd(), parent) || parent
+  const where = relative(parent)
   const name = specifier.startsWith('#') ? null : parseName(specifier)
   const err = new Error(
     name
@@ -290,8 +277,6 @@ function parseName(specifier) {
   const parts = specifier.split('/')
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
 }
-
-const relative = (file) => path.relative(process.cwd(), file) || file
 
 /**
  * The deps an npm: import in `parent` (a file URL or path) resolves from:
