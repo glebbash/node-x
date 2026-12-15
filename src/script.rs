@@ -1,5 +1,6 @@
 //! Reading a script: its shebang flags and its pinned `npm:` imports.
-//! The pin scan and the hash are mirrored in js/ts-plugin.js, keep both in sync.
+//! The pin scan and the hash are mirrored in the editor plugin
+//! (tsdk/node_modules/node-x-ts-plugin), keep both in sync.
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;

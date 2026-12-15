@@ -1,4 +1,5 @@
-//! Where node-x keeps things. Mirrored in js/ts-plugin.js (cacheRoot), keep both in sync.
+//! Where node-x keeps things. Mirrored in the editor plugin
+//! (tsdk/node_modules/node-x-ts-plugin, cacheRoot), keep both in sync.
 
 use std::env;
 use std::fs;
