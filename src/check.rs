@@ -334,8 +334,7 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     let mut configs = vec![];
     for f in &files {
         let p = crate::prepare(f, &script::Shebang::default(), false, false)?;
-        let web = fs::read_to_string(f).is_ok_and(|s| script::parse_shebang(&s).web);
-        let node_types = if web {
+        let node_types = if p.web {
             None
         } else {
             Some(install::ensure_node_types(

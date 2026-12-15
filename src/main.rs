@@ -123,6 +123,8 @@ struct Prepared {
     node_flags: Vec<String>,
     deps: Option<PathBuf>,
     pins: Vec<script::Pin>,
+    /// `--web` in the shebang: browser code.
+    web: bool,
 }
 
 fn prepare(
@@ -158,6 +160,7 @@ fn prepare(
         node_flags,
         deps,
         pins,
+        web: sb.web,
     })
 }
 
