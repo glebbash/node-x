@@ -1,7 +1,7 @@
-// Builds src/script.rs to wasm for node-x web (site/web/core) and puts it at
-// site/web/extensions/node-x/core/script.wasm, which is committed and used by the site build.
-// Skipped when the wasm32-unknown-unknown target isn't installed
-// (`rustup target add wasm32-unknown-unknown`).
+// `cargo wasm` (an alias in .cargo/config.toml) builds src/script.rs to wasm for node-x web
+// (site/web/core) and puts it at site/web/extensions/node-x/core/script.wasm, which is committed
+// and used by the site build. Any other build, `cargo install` included, does nothing here.
+// Needs `rustup target add wasm32-unknown-unknown`.
 
 use std::path::Path;
 use std::process::Command;
@@ -9,11 +9,11 @@ use std::process::Command;
 const TARGET: &str = "wasm32-unknown-unknown";
 
 fn main() {
-    let crate_dir = Path::new("site/web/core");
-    // a crates.io-style checkout without the site
-    if !crate_dir.exists() {
+    println!("cargo:rerun-if-env-changed=NODE_X_WASM");
+    if std::env::var_os("NODE_X_WASM").is_none() {
         return;
     }
+    let crate_dir = Path::new("site/web/core");
     for input in [
         "src/script.rs",
         "site/web/core/lib.rs",
@@ -22,9 +22,10 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={input}");
     }
-    if !has_wasm_target() {
-        return;
-    }
+    assert!(
+        has_wasm_target(),
+        "no wasm target, run: rustup target add {TARGET}"
+    );
 
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let status = Command::new(cargo)

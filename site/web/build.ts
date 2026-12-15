@@ -103,7 +103,7 @@ export async function buildWeb(out: string) {
 
   // Our extension: its sources and the runtime scripts run on are bundled with esbuild (the wasm build, which
   // runs anywhere Node does), the TypeScript plugin goes where the TypeScript server looks for plugins. core/ has
-  // node-x's script rules as wasm, committed and written by node-x's own cargo build (see build.rs).
+  // node-x's script rules as wasm, committed and rebuilt with `cargo wasm` (see build.rs).
   for (const [name, version] of Object.entries(CFG.vendor)) await npmPackage(name, version);
   const esbuildDir = await npmPackage('esbuild-wasm', CFG.esbuildWasm);
   const esbuild: Esbuild = (await import(pathToFileURL(path.join(esbuildDir, 'lib/main.js')).href)).default;

@@ -55,9 +55,8 @@ What doesn't work: servers (`http`, `net`), child processes, native addons, `fs`
 
 The shebang and flag parsing, the pin scan, the pin errors and the deps hash come from the CLI's own Rust code
 (`src/script.rs`), built to a small wasm module from `web/core`. The site uses the committed
-`web/extensions/node-x/core/script.wasm`. node-x's own `cargo build` rewrites it when the `wasm32-unknown-unknown`
-target is installed (`rustup target add wasm32-unknown-unknown`), so after changing `src/script.rs`, build and commit
-it.
+`web/extensions/node-x/core/script.wasm`. After changing `src/script.rs`, run `cargo wasm` from the repo root (it
+needs `rustup target add wasm32-unknown-unknown`) and commit the new file.
 
 Versions of the downloaded parts are in `web/config.json`. `openVsx` pins extensions from Open VSX (the GitHub theme,
 like the LO playground), and `defaultTheme` has to be one of their themes or a built-in one.
