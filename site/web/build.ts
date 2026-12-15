@@ -112,6 +112,7 @@ export async function buildWeb(out: string) {
     }
   }
   dropBuiltinExtension(vscodeOut, workbenchJs, 'mermaid-markdown-features'); // 59 MB
+  saveStateMoreOften(workbenchJs);
   // The agents window, unused and close to Cloudflare Pages' 25 MiB per file limit.
   fs.rmSync(path.join(vscodeOut, 'out/vs/sessions'), { recursive: true, force: true });
 
@@ -201,6 +202,18 @@ export async function buildWeb(out: string) {
     path.join(out, 'web-config.json'),
     JSON.stringify({ extensions, defaultTheme: CFG.defaultTheme, vscodeWeb: CFG.vscodeWeb }),
   );
+}
+
+/**
+ * VS Code web saves UI state (open editors, panels) to IndexedDB every 5s when idle. A browser reload doesn't wait for
+ * a save, so whatever changed since the last one (often the file just opened) was lost. Saving every second makes
+ * that window small, and main.js sends the reload keys through VS Code's own reload, which saves first.
+ */
+function saveStateMoreOften(workbenchJs: string) {
+  const from = 'BROWSER_DEFAULT_FLUSH_INTERVAL=5*1e3';
+  const src = fs.readFileSync(workbenchJs, 'utf8');
+  if (src.split(from).length !== 2) throw new Error('state save interval not found in the workbench bundle, check saveStateMoreOften');
+  fs.writeFileSync(workbenchJs, src.replace(from, 'BROWSER_DEFAULT_FLUSH_INTERVAL=1e3'));
 }
 
 /** Removes a built-in extension: its folder and its entry in the list baked into the workbench bundle. */

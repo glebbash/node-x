@@ -86,6 +86,20 @@ create(document.body, {
   },
 });
 
+// A browser reload doesn't wait for VS Code to save which files are open, so the reload keys go through its own
+// reload, which saves first.
+addEventListener(
+  'keydown',
+  (e) => {
+    const reload = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r');
+    if (!reload) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    commands.executeCommand('workbench.action.reloadWindow');
+  },
+  true,
+);
+
 // A terminal panel restored as open from the saved UI state is empty, so start a shell in it.
 (async () => {
   for (let i = 0; i < 60; i++) {
