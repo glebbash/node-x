@@ -128,11 +128,12 @@ fn split_spec(spec: &str) -> (&str, &str) {
 }
 
 fn npm_install(node: &NodeInstall, dir: &Path, scripts: bool) -> Result<(), String> {
-    if scripts {
-        npm(node, dir, &["install"])
+    let args: &[&str] = if scripts {
+        &["install"]
     } else {
-        npm(node, dir, &["install", "--ignore-scripts"])
-    }
+        &["install", "--ignore-scripts"]
+    };
+    npm(node, dir, args)
 }
 
 /// Packages in `dir` that have install scripts, from npm's lockfile.
@@ -223,58 +224,29 @@ pub fn ensure(
         }
         return Ok(dest);
     }
-    let parent = dest.parent().unwrap();
-    fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
-    let dest_name = dest.file_name().unwrap().to_string_lossy().to_string();
-    let tmp = parent.join(format!(".tmp-{dest_name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-
-    let list: Vec<String> = pins
+    let deps: Vec<(String, String)> = pins
         .iter()
-        .map(|p| format!("{}@{}", p.name, p.spec))
+        .map(|p| (p.name.clone(), p.spec.clone()))
         .collect();
+    let list: Vec<String> = deps.iter().map(|(n, s)| format!("{n}@{s}")).collect();
     eprintln!(
         "node-x: installing {} (Node {})",
         list.join(", "),
         node.version
     );
-    let deps: Vec<(String, String)> = pins
-        .iter()
-        .map(|p| (p.name.clone(), p.spec.clone()))
-        .collect();
-    fs::write(tmp.join("package.json"), package_json("node-x-deps", &deps))
-        .map_err(|e| e.to_string())?;
-    if let Err(e) = npm_install(node, &tmp, scripts) {
-        let _ = fs::remove_dir_all(&tmp);
-        return Err(e);
-    }
-    let with_scripts = with_install_scripts(&tmp);
-    if !with_scripts.is_empty() {
+    build(&dest, "node-x-deps", &deps, node, force, scripts, |tmp| {
+        let with_scripts = with_install_scripts(tmp);
+        if with_scripts.is_empty() {
+            return Ok(());
+        }
         let (marker, text) = if scripts {
             (ABI, format!("{}\n", node.version.major))
         } else {
             (PENDING, with_scripts.join("\n") + "\n")
         };
-        fs::write(tmp.join(marker), text).map_err(|e| e.to_string())?;
-    }
-    fs::write(tmp.join(READY), list.join("\n") + "\n").map_err(|e| e.to_string())?;
-
-    if force && dest.exists() {
-        fs::remove_dir_all(&dest).map_err(|e| format!("removing old {}: {e}", dest.display()))?;
-    }
-    match fs::rename(&tmp, &dest) {
-        Ok(()) => Ok(dest),
-        Err(_) if dest.join(READY).is_file() => {
-            // Another node-x got there first, use theirs.
-            let _ = fs::remove_dir_all(&tmp);
-            Ok(dest)
-        }
-        Err(e) => {
-            let _ = fs::remove_dir_all(&tmp);
-            Err(format!("moving deps into {}: {e}", dest.display()))
-        }
-    }
+        fs::write(tmp.join(marker), text).map_err(|e| e.to_string())
+    })?;
+    Ok(dest)
 }
 
 fn has_bundled_types(pkg_dir: &Path) -> bool {
@@ -363,14 +335,28 @@ pub fn ensure_types(
     install_into(&dir, "node-x-types", &deps, node)
 }
 
-/// Installs `deps` into a fresh `dir` next to it, then moves it in place.
+/// Installs `deps` into `dir` (no install scripts), replacing what's there.
 pub fn install_into(
     dir: &Path,
     name: &str,
     deps: &[(String, String)],
     node: &NodeInstall,
 ) -> Result<(), String> {
-    let list: Vec<String> = deps.iter().map(|(n, s)| format!("{n}@{s}")).collect();
+    build(dir, name, deps, node, true, false, |_| Ok(()))
+}
+
+/// Installs `deps` in a temp dir next to `dir`, lets `extra` add files, then
+/// moves it in as `dir`. A finished `dir` is only replaced when `force`; if
+/// another node-x finishes it first, theirs is kept.
+fn build(
+    dir: &Path,
+    name: &str,
+    deps: &[(String, String)],
+    node: &NodeInstall,
+    force: bool,
+    scripts: bool,
+    extra: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let parent = dir.parent().unwrap();
     fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
     let base = dir.file_name().unwrap().to_string_lossy();
@@ -380,22 +366,27 @@ pub fn install_into(
     let res = (|| {
         fs::write(tmp.join("package.json"), package_json(name, deps)).map_err(|e| e.to_string())?;
         if !deps.is_empty() {
-            npm_install(node, &tmp, false)?;
+            npm_install(node, &tmp, scripts)?;
         }
+        extra(&tmp)?;
+        let list: Vec<String> = deps.iter().map(|(n, s)| format!("{n}@{s}")).collect();
         fs::write(tmp.join(READY), list.join("\n") + "\n").map_err(|e| e.to_string())
     })();
     if let Err(e) = res {
         let _ = fs::remove_dir_all(&tmp);
         return Err(e);
     }
-    let _ = fs::remove_dir_all(dir);
-    if fs::rename(&tmp, dir).is_err() {
-        let _ = fs::remove_dir_all(&tmp);
-        if !dir.join(READY).is_file() {
-            return Err(format!("couldn't move types into {}", dir.display()));
-        }
+    if dir.exists() && (force || !dir.join(READY).is_file()) {
+        fs::remove_dir_all(dir).map_err(|e| format!("removing old {}: {e}", dir.display()))?;
     }
-    Ok(())
+    let moved = fs::rename(&tmp, dir);
+    let _ = fs::remove_dir_all(&tmp);
+    match moved {
+        Ok(()) => Ok(()),
+        // Another node-x got there first, use theirs.
+        Err(_) if dir.join(READY).is_file() => Ok(()),
+        Err(e) => Err(format!("moving {} into place: {e}", dir.display())),
+    }
 }
 
 /// Cache key for a script's `--node` range (none is its own key). Mirrored in
