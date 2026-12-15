@@ -40,16 +40,16 @@ per-file limit.
 
 VS Code in the browser (the github1s build of Code - OSS) with one extension of ours, in `web/extensions/node-x`:
 
-- a file system saved in IndexedDB, with a few sample scripts;
-- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node-x`, `./script.ts`, `web file.ts`, ...), and a Run button on top of any file with a node-x shebang;
-- `npm:` imports installed from the npm registry and cached in the browser, then bundled with esbuild-wasm;
+- a file system saved in IndexedDB, with a few sample scripts
+- a small shell in the terminal panel (`ls`, `cat`, `cd`, `node-x`, `./script.ts`, `web file.ts`, ...), and a Run button on top of any file with a node-x shebang
+- `npm:` imports installed from the npm registry and cached in the browser, then bundled with esbuild-wasm
 - scripts run in a worker with a subset of Node's APIs: `process`, `console`, `fs` (sync and promises, on the
-  files saved in the browser), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`;
+  files saved in the browser), `path`, `util`, `events`, `buffer`, `url`, `os`, `readline`, `assert`, timers, `fetch`
 - browser code (a `#!/usr/bin/env -S node-x --web` shebang, or `web file.ts`) runs in a preview tab left of the editor,
-  like a process in the terminal that started it: its console goes there, Ctrl+C closes the tab, closing the tab ends it;
-- a TypeScript server plugin that gives `npm:` imports and Node their types.
+  like a process in the terminal that started it: its console goes there, Ctrl+C closes the tab, closing the tab ends it
+- a TypeScript server plugin that gives `npm:` imports and Node their types
 - local git from the LO playground on isomorphic-git: the Source Control view (stage, diff, commit, history) and a
-  `git` shell command (`status`, `add`, `restore`, `reset`, `commit`, `log`), on a repository kept with the files.
+  `git` shell command (`status`, `add`, `restore`, `reset`, `commit`, `log`), on a repository kept with the files
 
 What doesn't work: servers (`http`, `net`), child processes, native addons, `fs` streams and watchers, `crypto` hashes.
 
